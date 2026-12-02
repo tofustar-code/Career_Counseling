@@ -106,6 +106,7 @@ h3{margin:0;font-size:16px}
 .small-btn:hover{background:#faf6f9}
 .small-btn.accent{background:#fff0f6;border-color:#ebb8cf;color:#9b456d}
 .small-btn.mint{background:#effaf5;border-color:#bfe6d6;color:#237556}
+.small-btn.danger{background:#fff2f1;border-color:#f0c2bf;color:#a33d39}
 .status{font-size:11px;padding:4px 10px;border-radius:99px;background:#f5edf2;font-weight:700;white-space:nowrap;flex:none}
 .status.confirmed{background:#eeeaff;color:#58489c}
 .status.done{background:#e8f7f1;color:#328363}
@@ -220,6 +221,10 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
           <button type="button" class="filter-chip" data-status="cancelled">취소</button>
           <button type="button" class="filter-chip" data-status="homeroom">담임 소통</button>
         </div>
+        <div id="cancelledBulkTools" class="dash-head hidden" style="margin:0 0 12px">
+          <span class="hint">취소된 예약을 선택해 일괄 정리할 수 있습니다.</span>
+          <button type="button" class="small-btn danger" id="deleteCancelledBookings">🗑️ 취소 내역 일괄 삭제</button>
+        </div>
         <div class="list" id="bookingTable"><p class="hint">신청 내역을 불러오는 중…</p></div>
       </div>
 
@@ -229,6 +234,8 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
         <label class="field">학생 이름, 학번, 입학연도 검색
           <input id="historySearch" placeholder="예: 김민준 또는 12 또는 2024">
         </label>
+        <div class="dash-head" style="margin:14px 0 8px"><h3>최근 상담 완료 학생</h3><span class="hint">최근 완료순</span></div>
+        <div id="recentCompletedStudents" class="list"><p class="hint">상담 완료 이력이 있는 학생이 여기에 표시됩니다.</p></div>
         <div id="studentHistory" class="list"><p class="hint">검색어를 입력하면 학생별 누적 상담 횟수와 상담 일지가 표시됩니다.</p></div>
       </div>
 
@@ -346,6 +353,7 @@ document.querySelectorAll("#statusFilters .filter-chip").forEach(chip=>{
     document.querySelectorAll("#statusFilters .filter-chip").forEach(c=>c.classList.remove("active"));
     chip.classList.add("active");
     currentStatusFilter=chip.dataset.status;
+    $("#cancelledBulkTools").classList.toggle("hidden",currentStatusFilter!=="cancelled");
     if(currentStatusFilter==="homeroom")loadHomeroomInbox();else renderBookingsList();
   };
 });
@@ -403,6 +411,7 @@ async function openNotificationTarget(n){
     setTimeout(()=>$("#hrMessagesBox")?.scrollIntoView({behavior:"smooth",block:"center"}),150);
   }else if(booking){
     currentStatusFilter=booking.status;
+    $("#cancelledBulkTools").classList.toggle("hidden",currentStatusFilter!=="cancelled");
     document.querySelectorAll("#statusFilters .filter-chip").forEach(c=>c.classList.toggle("active",c.dataset.status===currentStatusFilter));
     renderBookingsList();
     document.querySelector(`[data-booking-id="${CSS.escape(booking.id)}"]`)?.scrollIntoView({behavior:"smooth",block:"center"});
@@ -576,10 +585,10 @@ async function loadManagedSlots(){
       if(e2)alert("상태 변경 실패");else loadManagedSlots();
     };
     row.querySelector(".del").onclick=async()=>{
-      if(s.booked_count>0){alert("예약이 있는 슬롯은 삭제할 수 없습니다. 마감 전환을 이용해 주세요.");return}
-      if(!confirm("이 시간 슬롯을 삭제할까요?"))return;
-      const {error:e2}=await db.from("counseling_slots").delete().eq("id",s.id);
-      if(e2)alert("삭제 실패 (연결된 취소 내역이 있을 수 있습니다)");else loadManagedSlots();
+      if(!confirm(`${s.slot_date} ${s.start_time.slice(0,5)} 슬롯을 삭제할까요?\n연결된 취소 예약은 함께 정리됩니다. 진행 중이거나 확정된 예약이 있으면 삭제되지 않습니다.`))return;
+      const {error:e2}=await db.rpc("teacher_delete_slot",{p_slot_id:s.id});
+      if(e2){console.error(e2);alert("슬롯 삭제를 완료하지 못했습니다. 진행 중인 예약이 있는지, 최신 supabase_update.sql이 적용되었는지 확인해 주세요.\n"+(e2.message||""))}
+      else await loadManagedSlots();
     };
     box.append(row);
   });
@@ -607,6 +616,7 @@ async function loadBookings(){
   cachedBookings=res.data||[];
   updateStatsAndNotify(cachedBookings);
   renderBookingsList();
+  renderRecentCompletedStudents();
   await loadNotifications();
 }
 
@@ -621,6 +631,7 @@ function updateStatsAndNotify(data){
 function renderBookingsList(){
   const box=$("#bookingTable");
   box.innerHTML="";
+  $("#cancelledBulkTools").classList.toggle("hidden",currentStatusFilter!=="cancelled");
   if(currentStatusFilter==="homeroom"){loadHomeroomInbox();return}
   const filtered=cachedBookings.filter(b=>b.status===currentStatusFilter).sort((a,b)=>{
     if(currentStatusFilter==="requested"){
@@ -697,7 +708,55 @@ async function changeStatus(id,status){
   await loadManagedSlots();
 }
 
+$("#deleteCancelledBookings").onclick=async()=>{
+  const count=cachedBookings.filter(b=>b.status==="cancelled").length;
+  if(!count){alert("삭제할 취소 내역이 없습니다.");return}
+  if(!confirm(`취소된 예약 ${count}건을 일괄 삭제할까요?
+상담일지와 해당 예약에 연결된 담임 소통 자료도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.`))return;
+  const btn=$("#deleteCancelledBookings");btn.disabled=true;btn.textContent="삭제 중…";
+  try{
+    const {data,error}=await db.rpc("teacher_delete_cancelled_bookings");
+    if(error)throw error;
+    alert(`${Number(data)||0}건의 취소 예약을 삭제했습니다.`);
+    await loadBookings();
+    await loadManagedSlots();
+  }catch(err){console.error(err);alert("일괄 삭제에 실패했습니다. supabase_update.sql을 먼저 실행하고 교사 관리자 권한을 확인해 주세요.\n"+(err.message||""))}
+  finally{btn.disabled=false;btn.textContent="🗑️ 취소 내역 일괄 삭제"}
+};
+
 $("#refreshBookings").onclick=async()=>{await loadBookings();await loadNotifications()};
+
+// 최근 상담 완료 학생 일람표: 실제 상담 완료(status=completed) 이력이 있는 학생만 표시
+function renderRecentCompletedStudents(){
+  const box=$("#recentCompletedStudents");
+  if(!box)return;
+  const completed=cachedBookings.filter(b=>b.status==="completed");
+  const groups=new Map();
+  completed.forEach(b=>{
+    const studentName=b.student_name||b.applicant_name||"이름 미입력";
+    const key=b.person_id||(b.entry_year&&b.student_no?`${b.entry_year}-${b.student_no}`:`${studentName}-${b.grade||""}-${b.class_no||""}-${b.student_no||""}`);
+    const note=(Array.isArray(b.counseling_notes)?b.counseling_notes[0]:b.counseling_notes)||{};
+    const completedAt=note.completed_at||b.counseling_slots?.slot_date||b.created_at||"";
+    const current=groups.get(key)||{name:studentName,grade:b.grade||"",classNo:b.class_no||"",studentNo:b.student_no||"",count:0,lastAt:"",lastTopic:""};
+    current.count++;
+    if(!current.lastAt||String(completedAt)>String(current.lastAt)){current.lastAt=completedAt;current.lastTopic=b.topic||""}
+    groups.set(key,current);
+  });
+  const rows=[...groups.values()].sort((a,b)=>String(b.lastAt).localeCompare(String(a.lastAt)));
+  if(!rows.length){box.innerHTML='<div class="empty">아직 상담 완료 이력이 있는 학생이 없습니다.</div>';return}
+  const table=document.createElement("div");table.style.cssText="overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:#fff";
+  const html=document.createElement("table");html.style.cssText="width:100%;border-collapse:collapse;min-width:560px;font-size:12px";
+  const thead=document.createElement("thead");thead.innerHTML='<tr style="background:#fff7fa;text-align:left"><th style="padding:11px">최근 완료</th><th style="padding:11px">학생</th><th style="padding:11px">학적</th><th style="padding:11px">누적 완료</th><th style="padding:11px">최근 상담 주제</th></tr>';
+  const tbody=document.createElement("tbody");
+  rows.forEach(r=>{
+    const tr=document.createElement("tr");tr.style.borderTop="1px solid var(--line)";
+    const d=r.lastAt?new Date(r.lastAt).toLocaleDateString("ko-KR"):"-";
+    const school=[r.grade,r.classNo?`${r.classNo}반`:"",r.studentNo?`${r.studentNo}번`:""].filter(Boolean).join(" ")||"-";
+    [d,r.name,school,`${r.count}회`,r.lastTopic||"-"].forEach(v=>{const td=document.createElement("td");td.style.cssText="padding:10px 11px;white-space:nowrap";td.textContent=v;tr.append(td)});
+    tbody.append(tr);
+  });
+  html.append(thead,tbody);table.append(html);box.replaceChildren(table);
+}
 
 // 학생별 누적 상담 이력 검색
 $("#historySearch").addEventListener("input",e=>{
