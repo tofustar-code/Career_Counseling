@@ -391,7 +391,11 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(28p
         </select>
       </label>
       <div class="form-grid">
-        <label class="field">입학연도<input name="entry_year" inputmode="numeric" placeholder="예: 2024" maxlength="4"></label>
+        <label class="field">입학연도
+          <select name="entry_year" id="entryYearSelect">
+            <option value="">해당 없음 (학생 외 신청)</option>
+          </select>
+        </label>
         <label class="field">학년
           <select name="grade">
             <option value="">선택</option><option>1학년</option><option>2학년</option><option>3학년</option><option>해당 없음</option>
@@ -598,6 +602,7 @@ function renderDaySlots(k){
     b.textContent=s.start_time.slice(0,5)+(full?" · 마감":"");
     b.onclick=()=>{
       selectedSlot=s;
+      populateEntryYearOptions(new Date().getFullYear());
       $("#chosenTime").textContent=`${dateLabel(k)} · ${s.start_time.slice(0,5)}~${s.end_time.slice(0,5)}`;
       show("#bookingModal");
     };
@@ -774,6 +779,7 @@ $("#bookingForm").onsubmit=async e=>{
   }catch(_){}
 
   e.target.reset();
+  populateEntryYearOptions(new Date().getFullYear());
   selectedSlot=null;
   hide("#bookingModal");
   await loadSlots();
@@ -790,7 +796,46 @@ $("#bookingForm").onsubmit=async e=>{
   });
 };
 
-// 페이지 로드 시 달력을 즉시 먼저 렌더링한 후 DB 슬롯을 비동기로 불러옵니다.
+function populateEntryYearOptions(baseYear){
+  const sel=$("#entryYearSelect");
+  if(!sel)return;
+  const center=Number(baseYear)||new Date().getFullYear();
+  const prevVal=sel.value;
+  sel.innerHTML="";
+  const noneOpt=document.createElement("option");
+  noneOpt.value="";
+  noneOpt.textContent="해당 없음 (교직원·미입력)";
+  sel.append(noneOpt);
+  for(let y=center-10;y<=center+10;y++){
+    const opt=document.createElement("option");
+    opt.value=String(y);
+    opt.textContent=`${y}년`;
+    if(y===center)opt.defaultSelected=true;
+    sel.append(opt);
+  }
+  const appType=$("#bookingForm")?.elements?.applicant_type?.value;
+  if(appType==="교직원"){
+    sel.value="";
+  }else if(prevVal&&Number(prevVal)>=center-10&&Number(prevVal)<=center+10){
+    sel.value=prevVal;
+  }else{
+    sel.value=String(center);
+  }
+}
+
+$("#bookingForm")?.elements?.applicant_type?.addEventListener("change",e=>{
+  const sel=$("#entryYearSelect");
+  if(!sel)return;
+  const baseYear=new Date().getFullYear();
+  if(e.target.value==="교직원"){
+    sel.value="";
+  }else if(!sel.value){
+    sel.value=String(baseYear);
+  }
+});
+
+// 페이지 로드 시 연도 선택창 및 달력을 즉시 먼저 렌더링한 후 DB 슬롯을 비동기로 불러옵니다.
+populateEntryYearOptions(new Date().getFullYear());
 renderCalendar();
 loadSlots();
 </script>
