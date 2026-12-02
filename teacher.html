@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff8fb">
+<title>교사용 상담 관리 | 두부쌤 진로상담방</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+:root{
+  --ink:#393344;--muted:#827b8c;--pink:#f4a9c6;--pink2:#fff0f6;
+  --lav:#eeeaff;--mint:#e8f7f1;--line:#eee8ef;--paper:#fff;
+  --bg:#fffafd;--shadow:0 12px 36px #55405e12;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;overflow-x:hidden;width:100%}
+body{
+  background:var(--bg);color:var(--ink);
+  font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  line-height:1.55;word-break:keep-all;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+a{color:inherit;text-decoration:none}
+
+.top{
+  min-height:68px;padding:10px max(16px,calc((100% - 1120px)/2));
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:#ffffffed;border-bottom:1px solid var(--line);
+  position:sticky;top:0;z-index:8;backdrop-filter:blur(10px);
+}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:18px;min-width:0}
+.logo{width:40px;height:40px;flex:none;border-radius:14px;background:var(--pink2);display:grid;place-items:center;font-size:22px}
+.brand small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.nav-btn,.ghost{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border:1px solid var(--line);background:white;border-radius:12px;
+  padding:9px 14px;color:var(--ink);font-weight:700;font-size:13px;min-height:40px;white-space:nowrap;
+}
+.nav-btn:hover,.ghost:hover{background:#faf6f9}
+
+.wrap{max-width:1120px;margin:0 auto;padding:26px 20px calc(60px + var(--safe-b))}
+.panel{background:white;border:1px solid var(--line);border-radius:22px;padding:24px;box-shadow:var(--shadow)}
+.login-card{max-width:460px;margin:28px auto}
+.eyebrow{font-size:11px;letter-spacing:1.5px;font-weight:800;color:#b66e91;display:block}
+h1,h2{margin:4px 0 12px;font-size:22px}
+h3{margin:0;font-size:16px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.message{min-height:20px;font-size:13px;color:#9b5276;font-weight:700;margin-top:8px}
+
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:block;margin:10px 0;font-size:12px;font-weight:700;min-width:0}
+.field input,.field select,.field textarea{
+  display:block;width:100%;margin-top:6px;border:1px solid #e8e1e9;
+  border-radius:11px;padding:11px 12px;background:white;color:var(--ink);
+  outline:none;min-height:44px;font-size:14px;
+}
+.field textarea{min-height:72px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:#d88eae;box-shadow:0 0 0 3px #fcecf3}
+.primary{
+  border:0;background:#c9759b;color:white;font-weight:800;border-radius:12px;
+  padding:13px 18px;width:100%;margin-top:10px;min-height:46px;font-size:14px;
+}
+
+.dash{display:none}.dash.show{display:block}
+.dash-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 12px}
+.export-group{display:flex;gap:8px;flex-wrap:wrap}
+.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.stat-card{background:#fffafd;border:1px solid #f0e3eb;border-radius:16px;padding:16px}
+.stat-card b{display:block;font-size:20px;color:#9b456d;margin-bottom:2px}
+.stat-card span{font-size:12px;color:var(--muted)}
+
+.tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);padding-bottom:12px;margin:16px 0;flex-wrap:wrap}
+.tab-btn{border:1px solid var(--line);background:#faf8fb;border-radius:11px;padding:9px 16px;font-size:13px;font-weight:700;color:var(--muted);min-height:40px}
+.tab-btn.active{background:#c9759b;color:#fff;border-color:#c9759b}
+.tab-pane{display:none}.tab-pane.active{display:block}
+
+.filter-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filter-chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 13px;font-size:12px;font-weight:700;color:var(--muted);min-height:34px}
+.filter-chip.active{background:#393344;color:#fff;border-color:#393344}
+
+.list{display:grid;gap:12px}
+.booking{border:1px solid var(--line);border-radius:16px;padding:16px;font-size:13px;background:#fff;min-width:0}
+.booking strong{font-size:15px;word-break:break-word}
+.booking .meta{color:var(--muted);margin:5px 0;font-size:12px;word-break:break-word}
+.booking textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px;font-size:13px}
+.booking-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.small-btn{
+  border:1px solid var(--line);background:white;border-radius:10px;
+  padding:8px 13px;font-size:12px;font-weight:700;color:var(--ink);min-height:38px;
+}
+.small-btn:hover{background:#faf6f9}
+.small-btn.accent{background:#fff0f6;border-color:#ebb8cf;color:#9b456d}
+.small-btn.mint{background:#effaf5;border-color:#bfe6d6;color:#237556}
+.status{font-size:11px;padding:4px 10px;border-radius:99px;background:#f5edf2;font-weight:700;white-space:nowrap;flex:none}
+.status.confirmed{background:#eeeaff;color:#58489c}
+.status.done{background:#e8f7f1;color:#328363}
+.status.cancel{background:#f5f1f1;color:#958b91}
+.empty{background:#faf8fb;border-radius:14px;padding:26px 12px;text-align:center;color:var(--muted);font-size:13px}
+.slot-chip{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font-size:13px;background:#fff}
+
+/* 담임 소통 모달 */
+.backdrop{
+  position:fixed;inset:0;background:#241b2b80;z-index:20;
+  display:none;align-items:center;justify-content:center;padding:16px;
+}
+.backdrop.show{display:flex}
+.modal{
+  background:white;border-radius:22px;padding:24px;
+  width:min(560px,100%);max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  position:relative;box-shadow:0 20px 70px #21152940;
+}
+.close{
+  position:absolute;right:14px;top:14px;border:0;background:#f7f3f7;
+  border-radius:50%;width:38px;height:38px;font-size:22px;display:grid;place-items:center;
+}
+.hr-box{margin-top:10px;padding:12px;background:#faf7fb;border:1px solid #ece3ee;border-radius:12px}
+.hr-msg{font-size:12px;padding:7px 0;border-bottom:1px dashed #e6dce8;white-space:pre-wrap;word-break:break-word}
+.hr-msg:last-child{border-bottom:0}
+.hidden{display:none!important}
+footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24px + var(--safe-b))}
+
+@media(max-width:600px){
+  .top{min-height:58px;padding:8px 12px}
+  .brand{font-size:15px}
+  .brand small{display:none}
+  .wrap{padding:14px 12px calc(44px + var(--safe-b))}
+  .panel{padding:18px 14px;border-radius:18px}
+  .stats-grid{grid-template-columns:1fr;gap:8px}
+  .form-grid{grid-template-columns:1fr;gap:0}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .tab-btn{padding:8px 4px;font-size:11px;text-align:center}
+  .field input,.field select,.field textarea,.booking textarea,#hrReplyInput,#issuedLinkUrl{font-size:16px}
+  .booking-actions .small-btn{flex:1 1 auto;text-align:center}
+  .backdrop{padding:0;align-items:flex-end}
+  .modal{width:100%;border-radius:22px 22px 0 0;padding:20px 16px calc(24px + var(--safe-b))}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">두</span>
+    <span>교사용 상담 관리<small>두부쌤 진로상담방</small></span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <a class="nav-btn" href="index.html">← 학생 신청 화면</a>
+    <button type="button" class="ghost hidden" id="logoutBtn">로그아웃</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 로그인 화면 -->
+  <section id="teacherLogin" class="panel login-card">
+    <span class="eyebrow">TEACHER LOGIN</span>
+    <h1>교사 계정 로그인</h1>
+    <p class="hint">기존 교사 이메일과 비밀번호로 로그인해 일정과 상담 이력을 관리합니다.</p>
+    <form id="loginForm" style="margin-top:14px">
+      <label class="field">교사 이메일<input name="email" type="email" required autocomplete="username"></label>
+      <label class="field">비밀번호<input name="password" type="password" required autocomplete="current-password"></label>
+      <button type="submit" class="primary">로그인</button>
+      <p class="message" id="loginMessage"></p>
+    </form>
+  </section>
+
+  <!-- 로그인 후 대시보드 -->
+  <section id="teacherDashboard" class="dash">
+    <div class="panel">
+      <div class="dash-head" style="margin-top:0">
+        <div>
+          <span class="eyebrow">TEACHER DASHBOARD</span>
+          <h1 style="margin:2px 0 0">진로상담 통합 관리</h1>
+        </div>
+        <div class="export-group">
+          <button type="button" class="small-btn mint" id="exportXlsxBtn">📊 Excel(.xlsx) 내보내기</button>
+          <button type="button" class="small-btn accent" id="exportPdfBtn">📄 PDF 보고서 내보내기</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card"><b id="statMonth">-</b><span>이번 달 신청 건수</span></div>
+        <div class="stat-card"><b id="statDone">-</b><span>이번 달 상담 완료</span></div>
+        <div class="stat-card"><b id="statTopic">-</b><span>이번 달 최다 상담 주제</span></div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="tabBookings">📋 예약·담임소통</button>
+        <button type="button" class="tab-btn" data-tab="tabHistory">🗂️ 학생별 상담이력</button>
+        <button type="button" class="tab-btn" data-tab="tabSlots">🗓️ 상담 일정 등록·관리</button>
+      </div>
+
+      <!-- 탭 1: 예약 관리 및 담임 링크 -->
+      <div id="tabBookings" class="tab-pane active">
+        <div class="dash-head" style="margin-top:8px">
+          <h3>신청 내역 및 상담 일지</h3>
+          <button type="button" class="small-btn" id="refreshBookings">🔄 새로고침 (알림 켜기)</button>
+        </div>
+        <div class="filter-bar" id="statusFilters">
+          <button type="button" class="filter-chip active" data-status="all">전체</button>
+          <button type="button" class="filter-chip" data-status="requested">신청</button>
+          <button type="button" class="filter-chip" data-status="confirmed">확정</button>
+          <button type="button" class="filter-chip" data-status="completed">완료</button>
+          <button type="button" class="filter-chip" data-status="cancelled">취소</button>
+        </div>
+        <div class="list" id="bookingTable"><p class="hint">신청 내역을 불러오는 중…</p></div>
+      </div>
+
+      <!-- 탭 2: 학생별 누적 상담 이력 -->
+      <div id="tabHistory" class="tab-pane">
+        <div class="dash-head" style="margin-top:8px"><h3>학생별 누적 상담 이력 조회</h3></div>
+        <label class="field">학생 이름, 학번, 입학연도 검색
+          <input id="historySearch" placeholder="예: 김민준 또는 12 또는 2024">
+        </label>
+        <div id="studentHistory" class="list"><p class="hint">검색어를 입력하면 학생별 누적 상담 횟수와 상담 일지가 표시됩니다.</p></div>
+      </div>
+
+      <!-- 탭 3: 상담 가능 일정 등록 및 슬롯 개폐 관리 -->
+      <div id="tabSlots" class="tab-pane">
+        <div class="dash-head" style="margin-top:8px"><h3>상담 가능 일정 일괄 등록</h3></div>
+        <form id="availabilityForm">
+          <div class="form-grid">
+            <label class="field">기준 상담 날짜<input type="date" name="date" id="slotBaseDate" required></label>
+            <label class="field">추가 날짜 (선택, 쉼표 구분)<input type="text" name="extra_dates" placeholder="YYYY-MM-DD, YYYY-MM-DD"></label>
+          </div>
+          <div class="form-grid">
+            <label class="field">첫 상담 시작<input type="time" name="start" value="08:40" required></label>
+            <label class="field">상담 종료 시간<input type="time" name="end" value="17:00" required></label>
+          </div>
+          <div class="form-grid">
+            <label class="field">상담 단위 시간<select name="duration"><option value="45" selected>45분</option><option value="30">30분</option><option value="50">50분</option></select></label>
+            <label class="field">시간당 정원<select name="capacity"><option value="1">1명</option><option value="2">2명</option></select></label>
+          </div>
+          <button type="submit" class="primary">상담 시간 등록하기</button>
+          <p class="message" id="availabilityMessage"></p>
+        </form>
+
+        <div class="dash-head">
+          <h3>등록된 슬롯 관리</h3>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="month" id="slotFilterMonth" style="padding:7px 10px;border:1px solid var(--line);border-radius:10px;font-size:13px">
+            <button type="button" class="small-btn" id="reloadSlotManage">조회</button>
+          </div>
+        </div>
+        <div class="list" id="slotManageList"><p class="hint">등록된 일정이 표시됩니다.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>두부쌤 진로상담방 · 교사용 관리 시스템</footer>
+
+<!-- 담임 교사 링크 발급/소통 모달 -->
+<div class="backdrop" id="homeroomModal">
+  <section class="modal">
+    <button type="button" class="close" data-close="homeroomModal" aria-label="닫기">×</button>
+    <span class="eyebrow">HOMEROOM COOPERATION</span>
+    <h2>🌷 담임 교사 소통 링크</h2>
+    <p class="hint" id="hrStudentSummary"></p>
+    <div style="background:#fff8fb;border:1px solid #f2dce6;border-radius:14px;padding:14px;margin:12px 0">
+      <label class="field" style="margin-top:0">담임 선생님 호칭 (예: 2학년 3반 담임선생님)
+        <input id="hrTeacherLabel" placeholder="예: 1학년 2반 담임선생님">
+      </label>
+      <button type="button" class="primary" id="issueHrLinkBtn" style="margin-top:6px">새 담임 소통 링크 발급 및 복사</button>
+      <p class="message" id="hrLinkFeedback"></p>
+      <div id="issuedLinkBox" class="hidden" style="margin-top:8px">
+        <input id="issuedLinkUrl" readonly style="width:100%;padding:9px;border:1px solid #e3c8d6;border-radius:8px;background:#fff">
+        <p class="hint" style="margin:4px 0 0">※ 보안상 원문 링크는 발급 직후 한 번만 표시됩니다. 복사하여 담임 선생님께 전달해 주세요.</p>
+      </div>
+    </div>
+    <div class="dash-head"><h3>발급된 링크 목록</h3></div>
+    <div id="hrLinksList" class="list"></div>
+    <div class="dash-head"><h3>담임 교사 소통 메시지</h3></div>
+    <div id="hrMessagesBox" class="hr-box" style="max-height:220px;overflow-y:auto"><p class="hint">메시지가 없습니다.</p></div>
+    <div style="margin-top:8px">
+      <textarea id="hrReplyInput" rows="2" maxlength="4000" placeholder="담임 선생님께 보낼 답장 또는 협조 요청을 입력하세요." style="width:100%;border:1px solid #e8e1e9;border-radius:10px;padding:9px"></textarea>
+      <button type="button" class="small-btn accent" id="sendHrReplyBtn" style="margin-top:6px;width:100%;min-height:42px">상담 교사 메시지 전송</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const SUPABASE_URL="https://jffmkycmaxopgqxfunoh.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_pk4tGgQc0S4Pu-LBZgW-kQ_HFXqdrAc";
+const db=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+const $=s=>document.querySelector(s), pad=n=>String(n).padStart(2,"0");
+const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const STATUS_MAP={requested:"신청",confirmed:"확정",completed:"완료",cancelled:"취소"};
+
+let session=null,cachedBookings=[],managedSlots=[],currentStatusFilter="all";
+let activeHrBooking=null,activeHrLinkId=null,priorBookingIds=new Set();
+
+const nowInit=new Date();
+$("#slotBaseDate").value=key(nowInit);
+$("#slotFilterMonth").value=`${nowInit.getFullYear()}-${pad(nowInit.getMonth()+1)}`;
+
+function showModal(id){$(id).classList.add("show");document.body.style.overflow="hidden"}
+function hideModal(id){$(id).classList.remove("show");document.body.style.overflow=""}
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>hideModal("#"+b.dataset.close));
+$("#homeroomModal").addEventListener("click",e=>{if(e.target===$("#homeroomModal"))hideModal("#homeroomModal")});
+
+document.querySelectorAll(".tab-btn").forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll(".tab-pane").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    $("#"+btn.dataset.tab).classList.add("active");
+    if(btn.dataset.tab==="tabSlots")loadManagedSlots();
+  };
+});
+
+document.querySelectorAll("#statusFilters .filter-chip").forEach(chip=>{
+  chip.onclick=()=>{
+    document.querySelectorAll("#statusFilters .filter-chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    currentStatusFilter=chip.dataset.status;
+    renderBookingsList();
+  };
+});
+
+function updateAuthUI(){
+  const loggedIn=!!session;
+  $("#teacherLogin").classList.toggle("hidden",loggedIn);
+  $("#teacherDashboard").classList.toggle("show",loggedIn);
+  $("#logoutBtn").classList.toggle("hidden",!loggedIn);
+}
+
+$("#loginForm").onsubmit=async e=>{
+  e.preventDefault();
+  if(!db){$("#loginMessage").textContent="네트워크 또는 Supabase 연결을 확인해 주세요.";return}
+  $("#loginMessage").textContent="로그인 중…";
+  const f=new FormData(e.target);
+  const {data,error}=await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")});
+  if(error){$("#loginMessage").textContent="이메일 또는 비밀번호를 다시 확인해 주세요.";return}
+  $("#loginMessage").textContent="";
+  session=data.session;
+  updateAuthUI();
+  await loadBookings();
+  await loadManagedSlots();
+};
+
+$("#logoutBtn").onclick=async()=>{
+  if(db)await db.auth.signOut();
+  session=null;
+  updateAuthUI();
+};
+
+// 상담 일정 등록 및 관리
+$("#availabilityForm").onsubmit=async e=>{
+  e.preventDefault();
+  const msg=$("#availabilityMessage");
+  msg.textContent="";
+  try{
+    if(!session)throw new Error("교사 로그인이 필요합니다.");
+    const f=new FormData(e.target);
+    const date=f.get("date"),start=f.get("start"),finish=f.get("end");
+    const dur=+f.get("duration")||45,capacity=+f.get("capacity")||1;
+    const dateList=[date,...(f.get("extra_dates")||"").split(",").map(x=>x.trim()).filter(Boolean)];
+    if(dateList.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)))throw new Error("추가 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.");
+    const toMin=t=>+t.slice(0,2)*60+ +t.slice(3),a=toMin(start),z=toMin(finish),rows=[];
+    if(z<=a)throw new Error("상담 종료 시간은 시작 시간보다 늦어야 합니다.");
+    for(const day of [...new Set(dateList)]){
+      for(let m=a;m+dur<=z;m+=dur){
+        const end=m+dur;
+        rows.push({
+          slot_date:day,
+          start_time:`${pad(Math.floor(m/60))}:${pad(m%60)}:00`,
+          end_time:`${pad(Math.floor(end/60))}:${pad(end%60)}:00`,
+          capacity,booked_count:0,is_open:true
+        });
+      }
+    }
+    if(!rows.length)throw new Error("등록할 수 있는 시간 구간이 없습니다.");
+    const {error}=await db.from("counseling_slots").upsert(rows,{onConflict:"slot_date,start_time",ignoreDuplicates:true});
+    if(error)throw error;
+    msg.textContent=`✅ ${rows.length}개 시간 슬롯이 등록되었습니다.`;
+    $("#slotFilterMonth").value=date.slice(0,7);
+    await loadManagedSlots();
+  }catch(err){
+    msg.textContent=err.message||"일정 등록에 실패했습니다. 교사 관리자 권한을 확인해 주세요.";
+  }
+};
+
+async function loadManagedSlots(){
+  if(!db||!session)return;
+  const ym=$("#slotFilterMonth").value||`${nowInit.getFullYear()}-${pad(nowInit.getMonth()+1)}`;
+  const [y,m]=ym.split("-").map(Number);
+  const from=`${y}-${pad(m)}-01`;
+  const to=key(new Date(y,m,0));
+  const {data,error}=await db.from("counseling_slots")
+    .select("id,slot_date,start_time,end_time,capacity,booked_count,is_open")
+    .gte("slot_date",from).lte("slot_date",to)
+    .order("slot_date").order("start_time");
+  const box=$("#slotManageList");
+  box.innerHTML="";
+  if(error){box.innerHTML='<div class="empty">슬롯 목록을 불러오지 못했습니다.</div>';return}
+  managedSlots=data||[];
+  if(!managedSlots.length){box.innerHTML='<div class="empty">선택한 월에 등록된 상담 일정이 없습니다.</div>';return}
+  managedSlots.forEach(s=>{
+    const row=document.createElement("div");
+    row.className="slot-chip";
+    row.innerHTML=`<span><b>${s.slot_date}</b> ${s.start_time.slice(0,5)}~${s.end_time.slice(0,5)} (예약 ${s.booked_count}/${s.capacity}명) · ${s.is_open?"🟢 공개":"⚪ 마감"}</span>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="small-btn toggle">${s.is_open?"마감 전환":"공개 전환"}</button>
+        <button type="button" class="small-btn del">삭제</button>
+      </div>`;
+    row.querySelector(".toggle").onclick=async()=>{
+      const {error:e2}=await db.from("counseling_slots").update({is_open:!s.is_open}).eq("id",s.id);
+      if(e2)alert("상태 변경 실패");else loadManagedSlots();
+    };
+    row.querySelector(".del").onclick=async()=>{
+      if(s.booked_count>0){alert("예약이 있는 슬롯은 삭제할 수 없습니다. 마감 전환을 이용해 주세요.");return}
+      if(!confirm("이 시간 슬롯을 삭제할까요?"))return;
+      const {error:e2}=await db.from("counseling_slots").delete().eq("id",s.id);
+      if(e2)alert("삭제 실패 (연결된 취소 내역이 있을 수 있습니다)");else loadManagedSlots();
+    };
+    box.append(row);
+  });
+}
+$("#reloadSlotManage").onclick=loadManagedSlots;
+$("#slotFilterMonth").onchange=loadManagedSlots;
+
+// 예약 및 상담 일지 불러오기 (homeroom_share_links 테이블 미생성 시에도 안전하게 폴백)
+async function loadBookings(){
+  const box=$("#bookingTable");
+  if(!db||!session){box.textContent="교사 로그인 후 확인할 수 있습니다.";return}
+  let res=await db.from("counseling_bookings")
+    .select("id,person_id,applicant_type,entry_year,grade,class_no,student_no,applicant_name,student_name,phone,topic,message,pre_answers,status,created_at,counseling_slots(slot_date,start_time,end_time),counseling_notes(note,follow_up,completed_at),homeroom_share_links(id,teacher_label,expires_at,revoked_at)")
+    .order("created_at",{ascending:false}).limit(500);
+  if(res.error){
+    res=await db.from("counseling_bookings")
+      .select("id,person_id,applicant_type,entry_year,grade,class_no,student_no,applicant_name,student_name,phone,topic,message,pre_answers,status,created_at,counseling_slots(slot_date,start_time,end_time),counseling_notes(note,follow_up,completed_at)")
+      .order("created_at",{ascending:false}).limit(500);
+  }
+  if(res.error){
+    box.textContent="신청 내역을 불러오지 못했습니다. 교사 관리자(teacher_admins) 등록 여부를 확인해 주세요.";
+    console.error(res.error);
+    return;
+  }
+  cachedBookings=res.data||[];
+  updateStatsAndNotify(cachedBookings);
+  renderBookingsList();
+}
+
+function updateStatsAndNotify(data){
+  const now=new Date(),monthKey=`${now.getFullYear()}-${pad(now.getMonth()+1)}`;
+  const thisMonth=data.filter(x=>(x.counseling_slots?.slot_date||"").startsWith(monthKey));
+  $("#statMonth").textContent=thisMonth.length+"건";
+  $("#statDone").textContent=thisMonth.filter(x=>x.status==="completed").length+"건";
+  const topics={};
+  thisMonth.forEach(x=>topics[x.topic]=(topics[x.topic]||0)+1);
+  $("#statTopic").textContent=Object.entries(topics).sort((a,b)=>b[1]-a[1])[0]?.[0]||"없음";
+
+  const fresh=data.filter(x=>x.status==="requested"&&!priorBookingIds.has(x.id));
+  if(priorBookingIds.size&&fresh.length&&"Notification"in window&&Notification.permission==="granted"){
+    new Notification("두부쌤 진로상담방",{body:`새 상담 신청 ${fresh.length}건이 접수되었습니다.`});
+  }
+  priorBookingIds=new Set(data.map(x=>x.id));
+}
+
+function renderBookingsList(){
+  const box=$("#bookingTable");
+  box.innerHTML="";
+  const filtered=currentStatusFilter==="all"?cachedBookings:cachedBookings.filter(b=>b.status===currentStatusFilter);
+  if(!filtered.length){box.innerHTML='<div class="empty">해당 조건의 신청 내역이 없습니다.</div>';return}
+  filtered.forEach(b=>{
+    const el=document.createElement("article");
+    el.className="booking";
+    const sl=b.counseling_slots||{};
+    const note=(Array.isArray(b.counseling_notes)?b.counseling_notes[0]:b.counseling_notes)||{};
+    const activeLinks=(b.homeroom_share_links||[]).filter(l=>!l.revoked_at&&new Date(l.expires_at)>new Date());
+    const identity=[b.entry_year?b.entry_year+" 입학":null,b.grade,b.class_no?b.class_no+"반":null,b.student_no?b.student_no+"번":null].filter(Boolean).join(" · ");
+    el.innerHTML=`
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <strong></strong>
+        <span class="status"></span>
+      </div>
+      <div class="meta"></div>
+      <div class="meta"></div>
+      <div class="meta"></div>
+      <label class="field">상담 결과 및 주요 내용<textarea rows="2" maxlength="1500" class="note" placeholder="상담 내용 요약 및 관찰 사항"></textarea></label>
+      <label class="field">후속 조치<textarea rows="2" maxlength="500" class="follow" placeholder="추후 지도 계획 및 연계 사항"></textarea></label>
+      <div class="booking-actions">
+        <button type="button" class="small-btn save">기록 저장</button>
+        <button type="button" class="small-btn confirm">예약 확정</button>
+        <button type="button" class="small-btn mint done">상담 완료</button>
+        <button type="button" class="small-btn accent hr-btn">🌷 담임 소통${activeLinks.length?` (${activeLinks.length})`:""}</button>
+        <button type="button" class="small-btn cancel">신청 취소</button>
+      </div>`;
+    el.querySelector("strong").textContent=`${b.applicant_name} · ${b.applicant_type}${b.student_name?" / 학생 "+b.student_name:""}`;
+    const status=el.querySelector(".status");
+    status.textContent=STATUS_MAP[b.status]||b.status;
+    status.classList.toggle("confirmed",b.status==="confirmed");
+    status.classList.toggle("done",b.status==="completed");
+    status.classList.toggle("cancel",b.status==="cancelled");
+    el.children[1].textContent=`📅 ${sl.slot_date||""} ${sl.start_time?.slice(0,5)||""}~${sl.end_time?.slice(0,5)||""} · [${b.topic}]`;
+    el.children[2].textContent=`👤 ${identity||"학적정보 미입력"} · 연락처 ${b.phone} · 예약번호 ${b.id}`;
+    el.children[3].textContent=`💬 사전질문: ${b.pre_answers?.main||"미응답"} / ${b.pre_answers?.question||"질문 없음"} · 신청내용: ${b.message||"없음"}`;
+    el.querySelector(".note").value=note.note||"";
+    el.querySelector(".follow").value=note.follow_up||"";
+    el.querySelector(".save").onclick=()=>saveNote(b.id,el,false);
+    el.querySelector(".confirm").onclick=()=>changeStatus(b.id,"confirmed");
+    el.querySelector(".done").onclick=()=>saveNote(b.id,el,true);
+    el.querySelector(".hr-btn").onclick=()=>openHomeroomModal(b);
+    el.querySelector(".cancel").onclick=()=>{if(confirm("이 신청을 취소할까요? 잔여 정원이 자동 복구됩니다."))changeStatus(b.id,"cancelled")};
+    box.append(el);
+  });
+}
+
+async function saveNote(id,el,done){
+  const payload={
+    booking_id:id,
+    note:el.querySelector(".note").value.trim(),
+    follow_up:el.querySelector(".follow").value.trim(),
+    completed_at:done?new Date().toISOString():null,
+    updated_at:new Date().toISOString()
+  };
+  const {error}=await db.from("counseling_notes").upsert(payload,{onConflict:"booking_id"});
+  if(error){alert("상담 기록 저장에 실패했습니다. 권한을 확인해 주세요.");console.error(error);return}
+  if(done)await changeStatus(id,"completed");
+  else{alert("상담 기록을 저장했습니다.");await loadBookings()}
+}
+
+async function changeStatus(id,status){
+  const {error}=await db.from("counseling_bookings").update({status}).eq("id",id);
+  if(error){alert("상태 변경에 실패했습니다.");return}
+  await loadBookings();
+  await loadManagedSlots();
+}
+
+$("#refreshBookings").onclick=async()=>{
+  if("Notification"in window&&Notification.permission==="default")await Notification.requestPermission();
+  await loadBookings();
+};
+
+// 학생별 누적 상담 이력 검색
+$("#historySearch").addEventListener("input",e=>{
+  const q=e.target.value.trim().toLowerCase();
+  const box=$("#studentHistory");
+  box.innerHTML="";
+  if(!q){box.innerHTML='<p class="hint">검색어를 입력하면 학생별 누적 상담 횟수와 상담 일지가 표시됩니다.</p>';return}
+  const matched=cachedBookings.filter(b=>
+    (b.student_name||"").toLowerCase().includes(q)||
+    (b.applicant_name||"").toLowerCase().includes(q)||
+    (b.student_no||"").toLowerCase().includes(q)||
+    String(b.entry_year||"").includes(q)
+  );
+  if(!matched.length){box.innerHTML='<p class="hint">일치하는 상담 이력이 없습니다.</p>';return}
+
+  const groups={};
+  matched.forEach(b=>{
+    const gKey=b.person_id||(b.entry_year&&b.student_no?`${b.entry_year}-${b.student_no}`:`name-${b.student_name||b.applicant_name}`);
+    if(!groups[gKey]){
+      const info=[b.entry_year?b.entry_year+"입학":null,b.grade,b.class_no?b.class_no+"반":null,b.student_no?b.student_no+"번":null].filter(Boolean).join(" ");
+      groups[gKey]={title:`${b.student_name||b.applicant_name} (${info||"학적 미입력"})`,items:[]};
+    }
+    groups[gKey].items.push(b);
+  });
+
+  Object.values(groups).forEach(g=>{
+    const card=document.createElement("article");
+    card.className="booking";
+    const header=document.createElement("div");
+    header.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:6px";
+    header.innerHTML=`<strong></strong><span class="status done"></span>`;
+    header.querySelector("strong").textContent=g.title;
+    header.querySelector(".status").textContent=`누적 ${g.items.length}회`;
+    card.append(header);
+
+    g.items.forEach(b=>{
+      const note=(Array.isArray(b.counseling_notes)?b.counseling_notes[0]:b.counseling_notes)||{};
+      const item=document.createElement("div");
+      item.style.cssText="margin-top:10px;padding-top:10px;border-top:1px dashed #ebe3ec";
+      const m1=document.createElement("div");
+      m1.className="meta";
+      m1.style.fontWeight="700";
+      m1.textContent=`[${STATUS_MAP[b.status]||b.status}] ${b.counseling_slots?.slot_date||""} ${b.counseling_slots?.start_time?.slice(0,5)||""} · ${b.topic}`;
+      const m2=document.createElement("div");
+      m2.className="meta";
+      m2.textContent=`사전질문: ${b.pre_answers?.main||"미응답"} / ${b.pre_answers?.question||"없음"}`;
+      const n1=document.createElement("div");
+      n1.style.marginTop="4px";
+      n1.textContent=`📝 상담일지: ${note.note||"미작성"}`;
+      const n2=document.createElement("div");
+      n2.style.color="#5d536b";
+      n2.textContent=`📌 후속조치: ${note.follow_up||"없음"}`;
+      item.append(m1,m2,n1,n2);
+      card.append(item);
+    });
+    box.append(card);
+  });
+});
+
+// 담임 교사 소통 링크 발급 및 메시지
+async function openHomeroomModal(booking){
+  activeHrBooking=booking;
+  activeHrLinkId=null;
+  $("#hrStudentSummary").textContent=`대상: ${booking.student_name||booking.applicant_name} (${booking.grade||""} ${booking.class_no||""}반 ${booking.student_no||""}번) · ${booking.counseling_slots?.slot_date||""} [${booking.topic}]`;
+  $("#hrTeacherLabel").value=booking.grade&&booking.class_no?`${booking.grade} ${booking.class_no}반 담임선생님`:"";
+  $("#hrLinkFeedback").textContent="";
+  $("#issuedLinkBox").classList.add("hidden");
+  showModal("#homeroomModal");
+  await loadHomeroomLinksAndMessages();
+}
+
+async function loadHomeroomLinksAndMessages(){
+  if(!activeHrBooking)return;
+  const {data:links,error}=await db.from("homeroom_share_links")
+    .select("id,teacher_label,expires_at,revoked_at,created_at,last_used_at")
+    .eq("booking_id",activeHrBooking.id).order("created_at",{ascending:false});
+  const listBox=$("#hrLinksList");
+  listBox.innerHTML="";
+  if(error){
+    listBox.innerHTML='<p class="hint">담임 링크 기능을 사용하려면 먼저 supabase_update.sql을 실행해 주세요.</p>';
+    return;
+  }
+  if(!links||!links.length){
+    listBox.innerHTML='<p class="hint">발급된 담임 소통 링크가 없습니다.</p>';
+    $("#hrMessagesBox").innerHTML='<p class="hint">링크를 발급하면 담임 선생님과 메시지를 주고받을 수 있습니다.</p>';
+    return;
+  }
+  links.forEach(l=>{
+    const expired=l.revoked_at||new Date(l.expires_at)<=new Date();
+    const row=document.createElement("div");
+    row.className="slot-chip";
+    row.innerHTML=`<span><b></b> · ${expired?"❌ 만료/폐기":"🟢 활성"} (만료: ${new Date(l.expires_at).toLocaleDateString("ko-KR")})</span>
+      <div style="display:flex;gap:4px">
+        <button type="button" class="small-btn view">대화보기</button>
+        ${!expired?'<button type="button" class="small-btn revoke">폐기</button>':""}
+      </div>`;
+    row.querySelector("b").textContent=l.teacher_label;
+    row.querySelector(".view").onclick=()=>{activeHrLinkId=l.id;loadHrMessagesForLink(l.id)};
+    if(!expired){
+      row.querySelector(".revoke").onclick=async()=>{
+        if(!confirm("이 담임 소통 링크를 즉시 폐기할까요?"))return;
+        await db.from("homeroom_share_links").update({revoked_at:new Date().toISOString()}).eq("id",l.id);
+        await loadHomeroomLinksAndMessages();
+        await loadBookings();
+      };
+    }
+    listBox.append(row);
+  });
+  activeHrLinkId=links[0].id;
+  await loadHrMessagesForLink(activeHrLinkId);
+}
+
+async function loadHrMessagesForLink(linkId){
+  const box=$("#hrMessagesBox");
+  box.innerHTML='<p class="hint">불러오는 중…</p>';
+  const {data,error}=await db.from("homeroom_messages")
+    .select("sender_role,message,created_at").eq("share_link_id",linkId).order("created_at");
+  if(error){box.textContent="메시지 조회 실패";return}
+  if(!data||!data.length){box.innerHTML='<p class="hint">아직 주고받은 메시지가 없습니다.</p>';return}
+  box.innerHTML="";
+  data.forEach(m=>{
+    const d=document.createElement("div");
+    d.className="hr-msg";
+    d.textContent=`${m.sender_role==="homeroom"?"🌷 담임 교사":"🧑🏻‍🏫 상담 교사"} · ${new Date(m.created_at).toLocaleString("ko-KR")}\n${m.message}`;
+    box.append(d);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+
+$("#issueHrLinkBtn").onclick=async()=>{
+  if(!activeHrBooking)return;
+  const label=$("#hrTeacherLabel").value.trim();
+  if(!label){$("#hrLinkFeedback").textContent="담임 선생님 호칭을 입력해 주세요.";return}
+  const bytes=new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const rawToken=Array.from(bytes).map(b=>b.toString(16).padStart(2,"0")).join("");
+  const {error}=await db.rpc("create_homeroom_share_link",{
+    p_booking_id:activeHrBooking.id,
+    p_teacher_label:label,
+    p_token:rawToken
+  });
+  if(error){$("#hrLinkFeedback").textContent="링크 발급 실패: "+error.message;return}
+  const shareUrl=new URL("homeroom.html?t="+rawToken,location.href).href;
+  $("#issuedLinkUrl").value=shareUrl;
+  $("#issuedLinkBox").classList.remove("hidden");
+  try{
+    await navigator.clipboard.writeText(shareUrl);
+    $("#hrLinkFeedback").textContent="✅ 새 링크가 발급되어 클립보드에 복사되었습니다!";
+  }catch{
+    $("#hrLinkFeedback").textContent="✅ 새 링크가 발급되었습니다. 아래 주소를 복사해 전달하세요.";
+  }
+  await loadHomeroomLinksAndMessages();
+  await loadBookings();
+};
+
+$("#sendHrReplyBtn").onclick=async()=>{
+  if(!activeHrLinkId){alert("먼저 담임 소통 링크를 발급해 주세요.");return}
+  const text=$("#hrReplyInput").value.trim();
+  if(!text)return;
+  const {error}=await db.from("homeroom_messages").insert({
+    share_link_id:activeHrLinkId,
+    sender_role:"counselor",
+    message:text
+  });
+  if(error){alert("전송 실패: "+error.message);return}
+  $("#hrReplyInput").value="";
+  await loadHrMessagesForLink(activeHrLinkId);
+};
+
+// Excel (.xlsx) 내보내기
+$("#exportXlsxBtn").onclick=()=>{
+  if(!cachedBookings.length){alert("내보낼 상담 내역이 없습니다.");return}
+  const rows=cachedBookings.map(b=>{
+    const note=(Array.isArray(b.counseling_notes)?b.counseling_notes[0]:b.counseling_notes)||{};
+    return {
+      "예약번호":b.id,"신청구분":b.applicant_type,"입학연도":b.entry_year||"",
+      "학년":b.grade||"","반":b.class_no||"","학번":b.student_no||"",
+      "신청자":b.applicant_name,"학생이름":b.student_name||"","연락처":b.phone,
+      "상담주제":b.topic,"사전선택질문":b.pre_answers?.main||"","사전서술질문":b.pre_answers?.question||"",
+      "신청내용":b.message||"","상담일자":b.counseling_slots?.slot_date||"",
+      "상담시간":b.counseling_slots?.start_time?.slice(0,5)||"","진행상태":STATUS_MAP[b.status]||b.status,
+      "상담일지":note.note||"","후속조치":note.follow_up||""
+    };
+  });
+  if(window.XLSX){
+    const ws=XLSX.utils.json_to_sheet(rows);
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,"진로상담현황");
+    XLSX.writeFile(wb,`두부쌤_진로상담현황_${key(new Date())}.xlsx`);
+  }else{
+    alert("엑셀 라이브러리를 불러오지 못했습니다. 네트워크를 확인해 주세요.");
+  }
+};
+
+// PDF 보고서 내보내기
+$("#exportPdfBtn").onclick=()=>{
+  if(!cachedBookings.length){alert("내보낼 상담 내역이 없습니다.");return}
+  const container=document.createElement("div");
+  container.style.cssText="width:740px;padding:20px;font-family:Pretendard,'Malgun Gothic',sans-serif;color:#222;background:#fff";
+  const escHtml=s=>String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+  let html=`<h2 style="margin:0 0 6px;color:#9b456d;font-size:18px">🌷 두부쌤 진로상담방 상담 결과 보고서</h2>
+    <p style="font-size:11px;color:#666;margin:0 0 14px">출력일: ${new Date().toLocaleString("ko-KR")} · 총 ${cachedBookings.length}건</p>
+    <table style="width:100%;border-collapse:collapse;font-size:10px;table-layout:fixed">
+    <thead><tr style="background:#fff0f6;border-top:2px solid #c9759b;border-bottom:1px solid #c9759b">
+      <th style="padding:6px;text-align:left;width:14%">일시</th>
+      <th style="padding:6px;text-align:left;width:18%">학생/신청자</th>
+      <th style="padding:6px;text-align:left;width:16%">주제</th>
+      <th style="padding:6px;text-align:left;width:9%">상태</th>
+      <th style="padding:6px;text-align:left;width:43%">상담 기록 및 후속 조치</th>
+    </tr></thead><tbody>`;
+  cachedBookings.forEach(b=>{
+    const note=(Array.isArray(b.counseling_notes)?b.counseling_notes[0]:b.counseling_notes)||{};
+    const info=[b.grade,b.class_no?b.class_no+"반":"",b.student_no?b.student_no+"번":""].filter(Boolean).join(" ");
+    html+=`<tr style="border-bottom:1px solid #eee;page-break-inside:avoid">
+      <td style="padding:6px;vertical-align:top">${escHtml(b.counseling_slots?.slot_date||"")}<br>${escHtml(b.counseling_slots?.start_time?.slice(0,5)||"")}</td>
+      <td style="padding:6px;vertical-align:top;word-break:break-word"><b>${escHtml(b.student_name||b.applicant_name)}</b><br><span style="color:#666">${escHtml(info)} (${escHtml(b.applicant_type)})</span></td>
+      <td style="padding:6px;vertical-align:top;word-break:break-word">${escHtml(b.topic)}</td>
+      <td style="padding:6px;vertical-align:top">${escHtml(STATUS_MAP[b.status]||b.status)}</td>
+      <td style="padding:6px;vertical-align:top;word-break:break-word"><div><b>[내용]</b> ${escHtml(note.note||b.message||"-")}</div>${note.follow_up?`<div style="color:#555;margin-top:2px"><b>[후속]</b> ${escHtml(note.follow_up)}</div>`:""}</td>
+    </tr>`;
+  });
+  html+="</tbody></table>";
+  container.innerHTML=html;
+
+  if(window.html2pdf){
+    html2pdf().set({
+      margin:10,
+      filename:`두부쌤_진로상담보고서_${key(new Date())}.pdf`,
+      image:{type:"jpeg",quality:0.98},
+      html2canvas:{scale:2,windowWidth:780},
+      jsPDF:{unit:"mm",format:"a4",orientation:"portrait"}
+    }).from(container).save();
+  }else{
+    const w=window.open("","_blank");w.document.write(html);w.document.close();w.print();
+  }
+};
+
+// 초기 세션 복원 및 자동 갱신
+(async()=>{
+  if(!db)return;
+  const {data}=await db.auth.getSession();
+  session=data?.session||null;
+  updateAuthUI();
+  if(session){
+    await loadBookings();
+    await loadManagedSlots();
+  }
+  db.auth.onAuthStateChange((_event,s)=>{
+    session=s;
+    updateAuthUI();
+  });
+})();
+setInterval(()=>{if(session)loadBookings()},60000);
+</script>
+</body>
+</html>

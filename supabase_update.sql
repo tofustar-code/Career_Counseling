@@ -1,0 +1,166 @@
+-- 두부쌤 진로상담방 추가 기능 마이그레이션 (기존 데이터 및 교사 계정 보존)
+create extension if not exists pgcrypto;
+
+alter table public.counseling_bookings
+  add column if not exists manage_token_hash text;
+alter table public.counseling_bookings
+  add column if not exists pre_answers jsonb not null default '{}'::jsonb;
+
+-- 1) 학생용 별도 페이지(check.html)에서 예약번호 + 비밀번호로 본인 예약 확인 및 확인증 출력하는 보안 RPC
+create or replace function public.get_counseling_booking_by_token(
+  p_booking_id uuid,
+  p_manage_token text
+)
+returns table(
+  booking_id uuid,
+  applicant_type text,
+  entry_year int,
+  grade text,
+  class_no text,
+  student_no text,
+  applicant_name text,
+  student_name text,
+  phone text,
+  topic text,
+  status text,
+  slot_date date,
+  start_time time,
+  end_time time,
+  created_at timestamptz
+)
+language plpgsql security definer set search_path=public,extensions
+as $$
+begin
+  return query
+  select
+    b.id,
+    b.applicant_type,
+    b.entry_year,
+    b.grade,
+    b.class_no,
+    b.student_no,
+    b.applicant_name,
+    b.student_name,
+    b.phone,
+    b.topic,
+    b.status,
+    s.slot_date,
+    s.start_time,
+    s.end_time,
+    b.created_at
+  from public.counseling_bookings b
+  join public.counseling_slots s on s.id = b.slot_id
+  where b.id = p_booking_id
+    and b.manage_token_hash is not null
+    and b.manage_token_hash = encode(extensions.digest(coalesce(p_manage_token,''), 'sha256'), 'hex');
+end $$;
+revoke all on function public.get_counseling_booking_by_token(uuid,text) from public;
+grant execute on function public.get_counseling_booking_by_token(uuid,text) to anon,authenticated;
+
+-- 2) 담임 교사 개별 링크: 원문 토큰은 저장하지 않고 SHA-256 해시만 저장합니다.
+create table if not exists public.homeroom_share_links (
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null references public.counseling_bookings(id) on delete cascade,
+  token_hash text not null unique,
+  teacher_label text not null,
+  expires_at timestamptz not null default (now() + interval '30 days'),
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz
+);
+
+create table if not exists public.homeroom_messages (
+  id uuid primary key default gen_random_uuid(),
+  share_link_id uuid not null references public.homeroom_share_links(id) on delete cascade,
+  sender_role text not null check(sender_role in ('counselor','homeroom')),
+  message text not null check(length(trim(message)) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+
+alter table public.homeroom_share_links enable row level security;
+alter table public.homeroom_messages enable row level security;
+
+drop policy if exists "teacher manage homeroom links" on public.homeroom_share_links;
+create policy "teacher manage homeroom links" on public.homeroom_share_links
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists "teacher read homeroom messages" on public.homeroom_messages;
+create policy "teacher read homeroom messages" on public.homeroom_messages
+  for select to authenticated using (public.is_teacher());
+
+drop policy if exists "teacher insert homeroom messages" on public.homeroom_messages;
+create policy "teacher insert homeroom messages" on public.homeroom_messages
+  for insert to authenticated
+  with check (public.is_teacher() and sender_role = 'counselor');
+
+grant select, insert, update, delete on public.homeroom_share_links to authenticated;
+grant select, insert on public.homeroom_messages to authenticated;
+
+create or replace function public.create_homeroom_share_link(
+  p_booking_id uuid,
+  p_teacher_label text,
+  p_token text
+) returns uuid
+language plpgsql security definer set search_path=public,extensions
+as $$
+declare v_id uuid;
+begin
+  if not public.is_teacher() then raise exception 'TEACHER_ONLY'; end if;
+  if length(coalesce(p_token,'')) < 40 then raise exception 'TOKEN_TOO_SHORT'; end if;
+  if length(trim(coalesce(p_teacher_label,''))) = 0 then raise exception 'TEACHER_LABEL_REQUIRED'; end if;
+  insert into public.homeroom_share_links(booking_id, token_hash, teacher_label)
+  values(p_booking_id, encode(extensions.digest(p_token,'sha256'),'hex'), trim(p_teacher_label))
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.create_homeroom_share_link(uuid,text,text) from public;
+grant execute on function public.create_homeroom_share_link(uuid,text,text) to authenticated;
+
+create or replace function public.get_homeroom_share(p_token text)
+returns table(link_id uuid, teacher_label text, student_name text, grade text, class_no text, student_no text, topic text, booking_date date, booking_time time, status text, message text)
+language plpgsql security definer set search_path=public,extensions
+as $$
+begin
+ return query
+ select l.id,l.teacher_label,coalesce(b.student_name,b.applicant_name),b.grade,b.class_no,b.student_no,b.topic,s.slot_date,s.start_time,b.status,b.message
+ from public.homeroom_share_links l
+ join public.counseling_bookings b on b.id=l.booking_id
+ join public.counseling_slots s on s.id=b.slot_id
+ where l.token_hash=encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+   and l.revoked_at is null and l.expires_at>now();
+ update public.homeroom_share_links set last_used_at=now()
+ where token_hash=encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+   and revoked_at is null and expires_at>now();
+end $$;
+revoke all on function public.get_homeroom_share(text) from public;
+grant execute on function public.get_homeroom_share(text) to anon,authenticated;
+
+create or replace function public.send_homeroom_message(p_token text,p_message text)
+returns uuid language plpgsql security definer set search_path=public,extensions
+as $$
+declare v_link uuid; v_id uuid;
+begin
+ select id into v_link from public.homeroom_share_links
+ where token_hash=encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+   and revoked_at is null and expires_at>now();
+ if v_link is null then raise exception 'LINK_INVALID_OR_EXPIRED'; end if;
+ insert into public.homeroom_messages(share_link_id,sender_role,message)
+ values(v_link,'homeroom',trim(p_message)) returning id into v_id;
+ return v_id;
+end $$;
+revoke all on function public.send_homeroom_message(text,text) from public;
+grant execute on function public.send_homeroom_message(text,text) to anon,authenticated;
+
+create or replace function public.list_homeroom_messages(p_token text)
+returns table(sender_role text,message text,created_at timestamptz)
+language sql security definer set search_path=public,extensions
+as $$
+ select m.sender_role,m.message,m.created_at
+ from public.homeroom_messages m
+ join public.homeroom_share_links l on l.id=m.share_link_id
+ where l.token_hash=encode(extensions.digest(coalesce(p_token,''),'sha256'),'hex')
+   and l.revoked_at is null and l.expires_at>now()
+ order by m.created_at;
+$$;
+revoke all on function public.list_homeroom_messages(text) from public;
+grant execute on function public.list_homeroom_messages(text) to anon,authenticated;

@@ -62,32 +62,42 @@ button:disabled{opacity:.6;cursor:default}
     <h2>💬 상담 담당 교사와 소통</h2>
     <div id="messages"></div>
     <textarea id="message" rows="4" maxlength="4000" placeholder="담임 의견, 출결 협조 또는 학생 관련 참고 사항을 작성해 주세요."></textarea>
-    <button id="send">메시지 보내기</button>
+    <button type="button" id="send">메시지 보내기</button>
     <p id="feedback" class="muted"></p>
   </section>
 </main>
 <script>
 const SUPABASE_URL="https://jffmkycmaxopgqxfunoh.supabase.co";
 const SUPABASE_ANON_KEY="sb_publishable_pk4tGgQc0S4Pu-LBZgW-kQ_HFXqdrAc";
-const db=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const db=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 const token=new URLSearchParams(location.search).get("t");
 const $=s=>document.querySelector(s);
 const STATUS_MAP={requested:"신청 접수",confirmed:"일정 확정",completed:"상담 완료",cancelled:"신청 취소"};
 
 async function load(){
   if(!token){$("#status").innerHTML='<b class="err">접근 링크가 올바르지 않습니다. 전달받으신 전체 주소를 다시 확인해 주세요.</b>';return}
+  if(!db){$("#status").innerHTML='<b class="err">네트워크 연결을 확인해 주세요.</b>';return}
   const {data,error}=await db.rpc("get_homeroom_share",{p_token:token});
   if(error||!data||!data.length){
     $("#status").innerHTML='<b class="err">링크가 만료되었거나 폐기되었습니다. 진로상담 담당 교사에게 새 링크를 요청해 주세요.</b>';
     return;
   }
   const x=data[0];
-  $("#status").innerHTML=`<b>수신: ${x.teacher_label}</b> <span class="muted">(보안 연결됨)</span>`;
+  $("#status").innerHTML="";
+  const bTag=document.createElement("b");
+  bTag.textContent=`수신: ${x.teacher_label} `;
+  const sp=document.createElement("span");
+  sp.className="muted";
+  sp.textContent="(보안 연결됨)";
+  $("#status").append(bTag,sp);
+
   const studentInfo=[x.grade,x.class_no?x.class_no+"반":"",x.student_no?x.student_no+"번":""].filter(Boolean).join(" ");
-  $("#details").textContent=`• 대상 학생: ${x.student_name||"미기재"} (${studentInfo||"학적 미기재"})
-• 상담 주제: ${x.topic}
-• 상담 일정: ${x.booking_date} ${String(x.booking_time).slice(0,5)}
-• 진행 상태: ${STATUS_MAP[x.status]||x.status}`;
+  $("#details").textContent=[
+    `• 대상 학생: ${x.student_name||"미기재"} (${studentInfo||"학적 미기재"})`,
+    `• 상담 주제: ${x.topic}`,
+    `• 상담 일정: ${x.booking_date} ${String(x.booking_time).slice(0,5)}`,
+    `• 진행 상태: ${STATUS_MAP[x.status]||x.status}`
+  ].join("\n");
   $("#student").classList.remove("hidden");
   $("#thread").classList.remove("hidden");
   await messages();
