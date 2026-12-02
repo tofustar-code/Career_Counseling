@@ -226,3 +226,103 @@ as $$
 $$;
 revoke all on function public.get_counseling_booking_by_name_token(text,text,text,text,text) from public;
 grant execute on function public.get_counseling_booking_by_name_token(text,text,text,text,text) to anon,authenticated;
+
+
+-- 4) 교사용 종 모양 알림: 신규 신청, 예약 변경/취소, 담임 메시지
+create table if not exists public.counseling_notifications (
+  id uuid primary key default gen_random_uuid(),
+  event_type text not null check (event_type in (
+    'booking_created','booking_changed','booking_cancelled','homeroom_message'
+  )),
+  booking_id uuid references public.counseling_bookings(id) on delete cascade,
+  share_link_id uuid references public.homeroom_share_links(id) on delete cascade,
+  message text not null,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+
+alter table public.counseling_notifications enable row level security;
+drop policy if exists "teacher read counseling notifications" on public.counseling_notifications;
+create policy "teacher read counseling notifications"
+  on public.counseling_notifications for select to authenticated
+  using (public.is_teacher());
+drop policy if exists "teacher update counseling notifications" on public.counseling_notifications;
+create policy "teacher update counseling notifications"
+  on public.counseling_notifications for update to authenticated
+  using (public.is_teacher()) with check (public.is_teacher());
+grant select, update on public.counseling_notifications to authenticated;
+
+create index if not exists counseling_notifications_created_idx
+  on public.counseling_notifications(created_at desc);
+create index if not exists counseling_notifications_unread_idx
+  on public.counseling_notifications(read_at) where read_at is null;
+
+create or replace function public.notify_counseling_booking_event()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_event text;
+  v_message text;
+  v_student text;
+begin
+  v_student := coalesce(nullif(new.student_name,''), new.applicant_name, '학생');
+  if tg_op = 'INSERT' then
+    v_event := 'booking_created';
+    v_message := v_student || ' 학생의 새 상담 신청이 접수되었습니다.';
+  elsif new.status is distinct from old.status and new.status = 'cancelled' then
+    v_event := 'booking_cancelled';
+    v_message := v_student || ' 학생의 상담 신청이 취소되었습니다.';
+  elsif new.status is distinct from old.status or new.slot_id is distinct from old.slot_id then
+    v_event := 'booking_changed';
+    v_message := v_student || ' 학생의 상담 예약 상태 또는 일정이 변경되었습니다.';
+  else
+    return new;
+  end if;
+
+  insert into public.counseling_notifications(event_type, booking_id, message)
+  values (v_event, new.id, v_message);
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_notify_counseling_booking_event on public.counseling_bookings;
+create trigger trg_notify_counseling_booking_event
+after insert or update of status, slot_id on public.counseling_bookings
+for each row execute function public.notify_counseling_booking_event();
+
+create or replace function public.notify_homeroom_message()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_booking_id uuid;
+  v_student text;
+begin
+  if new.sender_role <> 'homeroom' then return new; end if;
+  select b.id, coalesce(nullif(b.student_name,''), b.applicant_name, '학생')
+    into v_booking_id, v_student
+  from public.homeroom_share_links l
+  join public.counseling_bookings b on b.id = l.booking_id
+  where l.id = new.share_link_id;
+
+  if v_booking_id is not null then
+    insert into public.counseling_notifications(
+      event_type, booking_id, share_link_id, message
+    ) values (
+      'homeroom_message', v_booking_id, new.share_link_id,
+      v_student || ' 학생 관련 담임 소통 메시지가 도착했습니다.'
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_notify_homeroom_message on public.homeroom_messages;
+create trigger trg_notify_homeroom_message
+after insert on public.homeroom_messages
+for each row execute function public.notify_homeroom_message();
