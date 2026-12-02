@@ -164,3 +164,65 @@ as $$
 $$;
 revoke all on function public.list_homeroom_messages(text) from public;
 grant execute on function public.list_homeroom_messages(text) to anon,authenticated;
+
+
+-- 3) 이름 + 변경 비밀번호로 예약 조회
+-- 내부 UUID는 DB 관계 및 일정 변경 처리에만 사용하고 학생에게 예약번호로 요구하지 않습니다.
+-- 동명이인은 학년/반/번호 선택값으로 좁힐 수 있으며, 미입력 시 일치하는 예약을 목록으로 반환합니다.
+create or replace function public.get_counseling_booking_by_name_token(
+  p_name text,
+  p_grade text default null,
+  p_class_no text default null,
+  p_student_no text default null,
+  p_manage_token text default ''
+)
+returns table(
+  booking_id uuid,
+  applicant_type text,
+  entry_year int,
+  grade text,
+  class_no text,
+  student_no text,
+  applicant_name text,
+  student_name text,
+  phone text,
+  topic text,
+  status text,
+  slot_date date,
+  start_time time,
+  end_time time,
+  created_at timestamptz
+)
+language sql
+security definer
+set search_path=public,extensions
+as $$
+  select
+    b.id,
+    b.applicant_type,
+    b.entry_year,
+    b.grade,
+    b.class_no,
+    b.student_no,
+    b.applicant_name,
+    b.student_name,
+    b.phone,
+    b.topic,
+    b.status,
+    s.slot_date,
+    s.start_time,
+    s.end_time,
+    b.created_at
+  from public.counseling_bookings b
+  join public.counseling_slots s on s.id=b.slot_id
+  where nullif(trim(coalesce(p_name,'')),'') is not null
+    and lower(trim(coalesce(nullif(trim(b.student_name),''),b.applicant_name)))=lower(trim(p_name))
+    and b.manage_token_hash is not null
+    and b.manage_token_hash=encode(extensions.digest(coalesce(p_manage_token,''),'sha256'),'hex')
+    and (nullif(trim(coalesce(p_grade,'')),'') is null or coalesce(b.grade,'')=trim(p_grade))
+    and (nullif(trim(coalesce(p_class_no,'')),'') is null or coalesce(b.class_no,'')=trim(p_class_no))
+    and (nullif(trim(coalesce(p_student_no,'')),'') is null or coalesce(b.student_no,'')=trim(p_student_no))
+  order by s.slot_date desc,s.start_time desc;
+$$;
+revoke all on function public.get_counseling_booking_by_name_token(text,text,text,text,text) from public;
+grant execute on function public.get_counseling_booking_by_name_token(text,text,text,text,text) to anon,authenticated;

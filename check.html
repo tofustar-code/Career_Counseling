@@ -177,14 +177,23 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:20px 16px calc(24p
   <section class="panel no-print">
     <span class="eyebrow">RESERVATION LOOKUP</span>
     <h1>🔎 내 상담 예약 확인 · 출력</h1>
-    <p class="hint">상담 신청 시 발급받은 예약번호와 비밀번호를 입력하면 확인증 출력 및 일정 변경이 가능합니다.</p>
+    <p class="hint">예약 신청 때 입력한 이름과 비밀번호로 조회할 수 있어요. 동명이인이 있다면 학년·반·번호를 함께 입력해 주세요.</p>
     <form id="lookupForm">
       <div class="form-grid">
-        <label class="field">예약번호
-          <input id="lookupId" required placeholder="예: 550e8400-e29b-...">
+        <label class="field">예약자 이름
+          <input id="lookupName" required maxlength="40" placeholder="상담 신청 때 입력한 학생 이름">
         </label>
         <label class="field">변경·확인용 비밀번호
           <input id="lookupSecret" type="password" required placeholder="신청 시 설정한 비밀번호">
+        </label>
+        <label class="field">학년 (동명이인 구분)
+          <select id="lookupGrade"><option value="">선택 안 함</option><option>1학년</option><option>2학년</option><option>3학년</option></select>
+        </label>
+        <label class="field">반 (동명이인 구분)
+          <input id="lookupClassNo" inputmode="numeric" placeholder="예: 3">
+        </label>
+        <label class="field">번호 (동명이인 구분)
+          <input id="lookupStudentNo" inputmode="numeric" placeholder="예: 12">
         </label>
       </div>
       <button type="submit" class="primary">예약 내역 확인 및 확인증 불러오기</button>
@@ -225,7 +234,7 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:20px 16px calc(24p
 
           <div class="receipt-secret-box">
             <div style="font-weight:800;color:#8e3c63;margin-bottom:5px">🔑 예약 확인·변경용 정보</div>
-            <div class="receipt-secret-line"><span>예약번호</span><code id="rcBookingId">-</code></div>
+            <div class="receipt-secret-line"><span>예약자 이름</span><code id="rcBookingId">-</code></div>
             <div class="receipt-secret-line"><span>비밀번호</span><code id="rcPassword">-</code></div>
           </div>
 
@@ -275,7 +284,6 @@ const SUPABASE_ANON_KEY="sb_publishable_pk4tGgQc0S4Pu-LBZgW-kQ_HFXqdrAc";
 const db=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 const $=s=>document.querySelector(s);
 const STATUS_LABELS={requested:"신청 접수",confirmed:"일정 확정",completed:"상담 완료",cancelled:"신청 취소"};
-const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const parseDateStr=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const dateLabel=s=>new Intl.DateTimeFormat("ko-KR",{year:"numeric",month:"long",day:"numeric",weekday:"short"}).format(parseDateStr(s));
@@ -320,17 +328,13 @@ async function sha256Hex(message){
 
 let activeReceipt=null;
 
-// URL 파라미터 ?id=... 자동 입력
-const urlId=new URLSearchParams(location.search).get("id");
-if(urlId)$("#lookupId").value=urlId.trim();
-
 function renderReceiptView(data){
   activeReceipt=data;
   $("#rcName").textContent=data.displayName;
   $("#rcDateTime").textContent=data.dateTimeText;
   $("#rcTopic").textContent=data.topic;
   $("#rcPhone").textContent=data.phone;
-  $("#rcBookingId").textContent=data.bookingId;
+  $("#rcBookingId").textContent=data.displayName;
   $("#rcPassword").textContent=data.password;
   $("#rcIssuedAt").textContent=new Date().toLocaleString("ko-KR");
 
@@ -343,74 +347,62 @@ function renderReceiptView(data){
   $("#resultWrap").classList.add("show");
 }
 
-async function lookupBooking(bookingId,secret){
+async function lookupBooking(name,secret,identity={}){
   const msg=$("#lookupMsg");
   msg.textContent="예약 정보를 확인하고 있습니다…";
   $("#receiptActionMsg").textContent="";
   $("#manageMsg").textContent="";
+  $("#resultWrap").classList.remove("show");
+  if(!name.trim()){msg.textContent="예약자 이름을 입력해 주세요.";return}
+  if(!db){msg.textContent="네트워크 연결을 확인해 주세요.";return}
 
-  if(!UUID_RE.test(bookingId)){
-    msg.textContent="예약번호 형식이 올바르지 않습니다. 발급받은 전체 예약번호를 입력해 주세요.";
-    return;
-  }
-  if(!db){
-    msg.textContent="네트워크 연결을 확인해 주세요.";
-    return;
-  }
-
-  // 1순위: Supabase 보안 조회 RPC 호출
-  const {data,error}=await db.rpc("get_counseling_booking_by_token",{
-    p_booking_id:bookingId,
+  const {data,error}=await db.rpc("get_counseling_booking_by_name_token",{
+    p_name:name.trim(),
+    p_grade:identity.grade||null,
+    p_class_no:identity.classNo||null,
+    p_student_no:identity.studentNo||null,
     p_manage_token:secret
   });
-
-  if(!error&&Array.isArray(data)&&data.length>0){
-    const b=data[0];
+  if(error){
+    console.error(error);
+    msg.textContent=error.message.includes("get_counseling_booking_by_name_token")
+      ?"예약 조회 기능을 적용하려면 최신 supabase_update.sql을 Supabase SQL Editor에서 실행해 주세요."
+      :"이름 또는 비밀번호가 일치하지 않습니다. 입력 내용을 확인해 주세요.";
+    return;
+  }
+  if(!Array.isArray(data)||!data.length){
+    msg.textContent="일치하는 예약을 찾지 못했습니다. 이름·비밀번호를 확인하고, 동명이인이면 학년·반·번호를 입력해 주세요.";
+    return;
+  }
+  const choices=data.map(b=>{
     const idParts=[b.grade,b.class_no?b.class_no+"반":"",b.student_no?b.student_no+"번":""].filter(Boolean).join(" ");
-    const displayName=`${b.applicant_name}${b.student_name&&b.student_name!==b.applicant_name?" (학생: "+b.student_name+")":""}${idParts?" · "+idParts:""}`;
-    const slotDate=String(b.slot_date);
-    const startT=String(b.start_time).slice(0,5);
-    const endT=String(b.end_time).slice(0,5);
-    const dateTimeText=`${dateLabel(slotDate)} ${startT}~${endT}`;
-
+    const displayName=`${b.student_name||b.applicant_name}${idParts?" · "+idParts:""}`;
+    const slotDate=String(b.slot_date),startT=String(b.start_time).slice(0,5),endT=String(b.end_time).slice(0,5);
+    return {bookingId:b.booking_id,password:secret,displayName,dateTimeText:`${dateLabel(slotDate)} ${startT}~${endT}`,
+      slotDate,topic:b.topic,phone:b.phone,status:b.status,lookupName:name.trim(),
+      lookupGrade:identity.grade||"",lookupClassNo:identity.classNo||"",lookupStudentNo:identity.studentNo||""};
+  });
+  if(choices.length===1){
     msg.textContent="✅ 예약 내역이 확인되었습니다.";
-    renderReceiptView({
-      bookingId,
-      password:secret,
-      displayName,
-      dateTimeText,
-      slotDate,
-      topic:b.topic,
-      phone:b.phone,
-      status:b.status
-    });
-    return;
+    renderReceiptView(choices[0]);return;
   }
-
-  // 2순위: DB에 아직 신규 조회 함수가 등록되지 않은 경우 로컬 캐시 해시 대조 백업
-  if(error&&(error.message||"").includes("get_counseling_booking_by_token")){
-    try{
-      const cached=JSON.parse(localStorage.getItem("dubu_receipt_"+bookingId)||"null");
-      const inputHash=await sha256Hex(secret);
-      if(cached&&cached.hash===inputHash){
-        msg.textContent="✅ 예약 내역이 확인되었습니다.";
-        renderReceiptView({...cached,password:secret});
-        return;
-      }
-    }catch(_){}
-    msg.textContent="DB에 예약 조회 업데이트(supabase_update.sql) 실행이 필요합니다. 관리 교사에게 문의해 주세요.";
-    return;
-  }
-
-  msg.textContent="예약번호 또는 비밀번호가 일치하지 않습니다. 다시 확인해 주세요.";
-  $("#resultWrap").classList.remove("show");
+  msg.textContent=`같은 이름과 비밀번호로 확인되는 예약이 ${choices.length}건입니다. 본인 예약을 선택해 주세요.`;
+  const list=document.createElement("div");
+  list.style.cssText="display:grid;gap:8px;margin-top:8px";
+  choices.forEach((c,i)=>{
+    const btn=document.createElement("button");btn.type="button";btn.className="small-btn";
+    btn.textContent=`${c.displayName} · ${c.dateTimeText}`;
+    btn.onclick=()=>{msg.textContent="✅ 예약 내역이 확인되었습니다.";renderReceiptView(c)};
+    list.append(btn);
+  });
+  msg.append(list);
 }
 
 $("#lookupForm").onsubmit=async e=>{
   e.preventDefault();
-  const id=$("#lookupId").value.trim();
-  const secret=$("#lookupSecret").value.trim();
-  await lookupBooking(id,secret);
+  await lookupBooking($("#lookupName").value.trim(),$("#lookupSecret").value.trim(),{
+    grade:$("#lookupGrade").value,classNo:$("#lookupClassNo").value.trim(),studentNo:$("#lookupStudentNo").value.trim()
+  });
 };
 
 async function renderReceiptCanvas(){
@@ -428,11 +420,11 @@ function buildShareText(d){
     `• 신청자: ${d.displayName}`,
     `• 상담일시: ${d.dateTimeText}`,
     `• 상담주제: ${d.topic}`,
-    `• 예약번호: ${d.bookingId}`,
+    `• 예약자: ${d.displayName}`,
     `• 비밀번호: ${d.password}`,
     "",
     "※ 예약 확인 및 출력 페이지:",
-    location.origin+location.pathname+"?id="+encodeURIComponent(d.bookingId)
+    location.origin+location.pathname
   ].join("\n");
 }
 
@@ -553,7 +545,9 @@ async function runManageAction(action){
       activeReceipt.status="requested";
       renderReceiptView(activeReceipt);
     }
-    await lookupBooking(activeReceipt.bookingId,activeReceipt.password);
+    await lookupBooking(activeReceipt.lookupName||activeReceipt.displayName,activeReceipt.password,{
+      grade:activeReceipt.lookupGrade||"",classNo:activeReceipt.lookupClassNo||"",studentNo:activeReceipt.lookupStudentNo||""
+    });
     $("#manageMsg").textContent="✅ 예약 일시가 성공적으로 변경되었습니다! 위 확인증도 새 일정으로 갱신되었습니다.";
   }
 }

@@ -222,19 +222,26 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
         <div class="dash-head" style="margin-top:8px"><h3>상담 가능 일정 일괄 등록</h3></div>
         <form id="availabilityForm">
           <div class="form-grid">
-            <label class="field">기준 상담 날짜<input type="date" name="date" id="slotBaseDate" required></label>
-            <label class="field">추가 날짜 (선택, 쉼표 구분)<input type="text" name="extra_dates" placeholder="YYYY-MM-DD, YYYY-MM-DD"></label>
-          </div>
-          <div class="form-grid">
-            <label class="field">첫 상담 시작<input type="time" name="start" value="08:40" required></label>
-            <label class="field">상담 종료 시간<input type="time" name="end" value="17:00" required></label>
-          </div>
-          <div class="form-grid">
+            <label class="field">상담 날짜<input type="date" name="date" id="slotBaseDate" required></label>
             <label class="field">상담 단위 시간<select name="duration"><option value="45" selected>45분</option><option value="30">30분</option><option value="50">50분</option></select></label>
-            <label class="field">시간당 정원<select name="capacity"><option value="1">1명</option><option value="2">2명</option></select></label>
           </div>
-          <button type="submit" class="primary">상담 시간 등록하기</button>
+          <label class="field">등록할 상담 시작 시간 (쉼표 구분)
+            <input type="text" name="times" required placeholder="예: 08:40, 10:00, 13:30">
+          </label>
+          <label class="field">시간당 정원
+            <select name="capacity"><option value="1">1명</option><option value="2">2명</option></select>
+          </label>
+          <button type="submit" class="primary">입력한 시간만 등록하기</button>
+          <p class="hint">입력한 시작 시간마다 선택한 상담 단위 시간만큼 슬롯을 만듭니다. 입력하지 않은 시간은 자동으로 추가되지 않습니다.</p>
           <p class="message" id="availabilityMessage"></p>
+          <div class="dash-head" style="margin-top:16px"><h3>📊 엑셀 일괄 등록</h3></div>
+          <p class="hint">엑셀 양식을 내려받아 날짜·시작 시간·종료 시간·정원을 입력한 뒤 업로드하세요.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button type="button" class="small-btn accent" id="downloadSlotTemplate">엑셀 양식 다운로드</button>
+            <button type="button" class="small-btn mint" id="importSlotExcelBtn">엑셀 일괄 등록</button>
+            <input type="file" id="slotExcelFile" accept=".xlsx,.xls,.csv" class="hidden">
+          </div>
+          <p class="message" id="bulkImportMessage"></p>
         </form>
 
         <div class="dash-head">
@@ -346,41 +353,113 @@ $("#logoutBtn").onclick=async()=>{
   updateAuthUI();
 };
 
-// 상담 일정 등록 및 관리
+// 상담 일정 등록 및 관리: 입력한 시간만 생성
+const timeToMinutes=t=>{
+  const m=String(t||"").trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if(!m)throw new Error(`시간 형식이 올바르지 않습니다: ${t} (HH:MM 형식)`);
+  return Number(m[1])*60+Number(m[2]);
+};
+const timeText=m=>`${pad(Math.floor(m/60))}:${pad(m%60)}:00`;
+const validateSlotRows=rows=>{
+  if(!rows.length)throw new Error("등록할 일정이 없습니다.");
+  for(const r of rows){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(r.slot_date))throw new Error("날짜는 YYYY-MM-DD 형식이어야 합니다.");
+    const a=timeToMinutes(r.start_time.slice(0,5)),z=timeToMinutes(r.end_time.slice(0,5));
+    if(z<=a)throw new Error("종료 시간은 시작 시간보다 늦어야 합니다.");
+    if(!Number.isInteger(+r.capacity)||+r.capacity<1)throw new Error("정원은 1명 이상이어야 합니다.");
+  }
+};
+async function saveSlotRows(rows,messageEl){
+  validateSlotRows(rows);
+  const unique=[...new Map(rows.map(r=>[`${r.slot_date}|${r.start_time}`,r])).values()];
+  const {error}=await db.from("counseling_slots").upsert(unique,{
+    onConflict:"slot_date,start_time",ignoreDuplicates:true
+  });
+  if(error)throw error;
+  messageEl.textContent=`✅ 입력한 ${unique.length}개 일정 등록을 요청했습니다. 이미 존재하는 날짜·시간은 중복 생성하지 않습니다.`;
+  const firstDate=unique.map(x=>x.slot_date).sort()[0];
+  $("#slotFilterMonth").value=firstDate.slice(0,7);
+  await loadManagedSlots();
+}
 $("#availabilityForm").onsubmit=async e=>{
   e.preventDefault();
-  const msg=$("#availabilityMessage");
-  msg.textContent="";
+  const msg=$("#availabilityMessage");msg.textContent="";
   try{
     if(!session)throw new Error("교사 로그인이 필요합니다.");
     const f=new FormData(e.target);
-    const date=f.get("date"),start=f.get("start"),finish=f.get("end");
-    const dur=+f.get("duration")||45,capacity=+f.get("capacity")||1;
-    const dateList=[date,...(f.get("extra_dates")||"").split(",").map(x=>x.trim()).filter(Boolean)];
-    if(dateList.some(d=>!/^\d{4}-\d{2}-\d{2}$/.test(d)))throw new Error("추가 날짜는 YYYY-MM-DD 형식으로 입력해 주세요.");
-    const toMin=t=>+t.slice(0,2)*60+ +t.slice(3),a=toMin(start),z=toMin(finish),rows=[];
-    if(z<=a)throw new Error("상담 종료 시간은 시작 시간보다 늦어야 합니다.");
-    for(const day of [...new Set(dateList)]){
-      for(let m=a;m+dur<=z;m+=dur){
-        const end=m+dur;
-        rows.push({
-          slot_date:day,
-          start_time:`${pad(Math.floor(m/60))}:${pad(m%60)}:00`,
-          end_time:`${pad(Math.floor(end/60))}:${pad(end%60)}:00`,
-          capacity,booked_count:0,is_open:true
-        });
-      }
-    }
-    if(!rows.length)throw new Error("등록할 수 있는 시간 구간이 없습니다.");
-    const {error}=await db.from("counseling_slots").upsert(rows,{onConflict:"slot_date,start_time",ignoreDuplicates:true});
-    if(error)throw error;
-    msg.textContent=`✅ ${rows.length}개 시간 슬롯이 등록되었습니다.`;
-    $("#slotFilterMonth").value=date.slice(0,7);
-    await loadManagedSlots();
-  }catch(err){
-    msg.textContent=err.message||"일정 등록에 실패했습니다. 교사 관리자 권한을 확인해 주세요.";
-  }
+    const date=String(f.get("date")||"");
+    const duration=Number(f.get("duration"))||45;
+    const capacity=Number(f.get("capacity"))||1;
+    const times=String(f.get("times")||"").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!date)throw new Error("상담 날짜를 선택해 주세요.");
+    if(!times.length)throw new Error("등록할 상담 시작 시간을 입력해 주세요.");
+    const starts=times.map(timeToMinutes);
+    if(new Set(starts).size!==starts.length)throw new Error("같은 시작 시간이 중복 입력되었습니다.");
+    if(starts.some(m=>m+duration>1440))throw new Error("상담 종료 시간이 다음 날로 넘어갑니다. 시작 시간을 조정해 주세요.");
+    const rows=starts.map(m=>({
+      slot_date:date,start_time:timeText(m),end_time:timeText(m+duration),
+      capacity,booked_count:0,is_open:true
+    }));
+    await saveSlotRows(rows,msg);
+  }catch(err){msg.textContent=err.message||"일정 등록에 실패했습니다."}
 };
+
+// 엑셀 양식 다운로드: 각 행을 하나의 정확한 상담 시간으로 취급
+$("#downloadSlotTemplate").onclick=()=>{
+  if(!window.XLSX){alert("엑셀 라이브러리를 불러오지 못했습니다.");return}
+  const sample=[
+    {"날짜":"2026-12-10","시작시간":"09:00","종료시간":"09:45","정원":1},
+    {"날짜":"2026-12-10","시작시간":"10:30","종료시간":"11:15","정원":1}
+  ];
+  const ws=XLSX.utils.json_to_sheet(sample);
+  ws["!cols"]=[{wch:14},{wch:14},{wch:14},{wch:10}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"상담일정");
+  XLSX.writeFile(wb,"두부쌤_상담일정_일괄등록양식.xlsx");
+};
+$("#importSlotExcelBtn").onclick=()=>$("#slotExcelFile").click();
+function excelDateToISO(v){
+  if(v instanceof Date&&!isNaN(v))return `${v.getFullYear()}-${pad(v.getMonth()+1)}-${pad(v.getDate())}`;
+  if(typeof v==="number"){
+    const d=XLSX.SSF.parse_date_code(v);
+    if(d)return `${d.y}-${pad(d.m)}-${pad(d.d)}`;
+  }
+  const s=String(v??"").trim();
+  if(/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)){
+    const [y,m,d]=s.split("-").map(Number);return `${y}-${pad(m)}-${pad(d)}`;
+  }
+  throw new Error(`날짜를 확인해 주세요: ${s}`);
+}
+function excelTimeToHHMM(v){
+  if(v instanceof Date&&!isNaN(v))return `${pad(v.getHours())}:${pad(v.getMinutes())}`;
+  if(typeof v==="number"){
+    const mins=Math.round(v*24*60);return `${pad(Math.floor(mins/60)%24)}:${pad(mins%60)}`;
+  }
+  const s=String(v??"").trim();
+  const m=s.match(/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+  if(!m)throw new Error(`시간을 확인해 주세요: ${s}`);
+  return `${pad(Number(m[1]))}:${m[2]}`;
+}
+$("#slotExcelFile").addEventListener("change",async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  const msg=$("#bulkImportMessage");msg.textContent="엑셀 파일을 확인하고 있습니다…";
+  try{
+    if(!session)throw new Error("교사 로그인이 필요합니다.");
+    if(!window.XLSX)throw new Error("엑셀 라이브러리를 불러오지 못했습니다.");
+    const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const data=XLSX.utils.sheet_to_json(ws,{defval:"",raw:true});
+    if(!data.length)throw new Error("엑셀에 등록할 데이터가 없습니다.");
+    const rows=data.map((r,i)=>{
+      const date=excelDateToISO(r["날짜"]??r["상담날짜"]??r["slot_date"]);
+      const start=excelTimeToHHMM(r["시작시간"]??r["시작 시간"]??r["start_time"]);
+      const end=excelTimeToHHMM(r["종료시간"]??r["종료 시간"]??r["end_time"]);
+      const cap=Number(r["정원"]??r["시간당 정원"]??r["capacity"]??1);
+      return {slot_date:date,start_time:start+":00",end_time:end+":00",capacity:cap,booked_count:0,is_open:true};
+    });
+    await saveSlotRows(rows,msg);
+  }catch(err){msg.textContent=err.message||"엑셀 일괄 등록에 실패했습니다."}
+  finally{e.target.value=""}
+});
 
 async function loadManagedSlots(){
   if(!db||!session)return;
@@ -495,7 +574,7 @@ function renderBookingsList(){
     status.classList.toggle("done",b.status==="completed");
     status.classList.toggle("cancel",b.status==="cancelled");
     el.children[1].textContent=`📅 ${sl.slot_date||""} ${sl.start_time?.slice(0,5)||""}~${sl.end_time?.slice(0,5)||""} · [${b.topic}]`;
-    el.children[2].textContent=`👤 ${identity||"학적정보 미입력"} · 연락처 ${b.phone} · 예약번호 ${b.id}`;
+    el.children[2].textContent=`👤 ${identity||"학적정보 미입력"} · 연락처 ${b.phone}`;
     el.children[3].textContent=`💬 사전질문: ${b.pre_answers?.main||"미응답"} / ${b.pre_answers?.question||"질문 없음"} · 신청내용: ${b.message||"없음"}`;
     el.querySelector(".note").value=note.note||"";
     el.querySelector(".follow").value=note.follow_up||"";
