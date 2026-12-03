@@ -114,6 +114,55 @@ h3{margin:0;font-size:16px}
 .empty{background:#faf8fb;border-radius:14px;padding:26px 12px;text-align:center;color:var(--muted);font-size:13px}
 .slot-chip{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;border:1px solid var(--line);border-radius:12px;font-size:13px;background:#fff}
 
+
+/* 월간 상담 신청 달력 */
+.booking-calendar{border:1px solid var(--line);border-radius:18px;padding:16px;background:#fff;margin:12px 0 18px}
+.booking-cal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.booking-cal-title{font-size:17px;font-weight:900}
+.booking-cal-nav{display:flex;align-items:center;gap:6px}
+.booking-cal-nav button{border:1px solid var(--line);background:#fff;border-radius:10px;min-width:38px;height:36px;font-weight:800}
+.booking-cal-nav .today-btn{padding:0 12px;font-size:12px}
+.booking-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.booking-cal-weekday{text-align:center;font-size:11px;font-weight:800;color:var(--muted);padding:6px 0}
+.booking-cal-day{border:1px solid #f0eaf0;background:#fff;border-radius:11px;min-height:92px;padding:7px 5px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}
+.booking-cal-day.empty{background:#faf9fb;border-color:transparent;pointer-events:none}
+.booking-cal-day.selected{border:2px solid #c9759b;background:#fff5f9;padding:6px 4px}
+.booking-cal-day.today .cal-day-number{color:#b45f88;text-decoration:underline;text-underline-offset:3px}
+.cal-day-number{font-size:12px;font-weight:900;text-align:left}
+.cal-event{display:block;border-radius:5px;padding:2px 4px;font-size:10px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff0f6;color:#93476a}
+.cal-event.confirmed{background:#eeeaff;color:#58489c}
+.cal-event.completed{background:#e8f7f1;color:#287a5b}
+.cal-event.cancelled{background:#f3f1f4;color:#8a828f;text-decoration:line-through}
+.cal-more{font-size:9px;color:var(--muted);font-weight:800}
+.booking-cal-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--muted)}
+.booking-cal-legend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:5px;background:#f4a9c6}
+.booking-cal-legend .confirmed:before{background:#b8a9ef}
+.booking-cal-legend .completed:before{background:#9bd9bf}
+.booking-cal-legend .cancelled:before{background:#c9c3cb}
+.cal-day-detail{margin-top:14px;padding:14px;border-radius:14px;background:#faf8fb;border:1px solid var(--line)}
+.cal-day-detail h4{margin:0 0 9px;font-size:14px}
+.cal-day-booking{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px dashed #e8e1e9;font-size:12px}
+.cal-day-booking:first-of-type{border-top:0}
+.cal-day-booking strong{font-size:13px}
+.cal-day-booking .cal-detail-meta{color:var(--muted);margin-top:2px}
+.cal-status{white-space:nowrap;border-radius:99px;padding:3px 8px;font-size:10px;font-weight:800;background:#fff0f6;color:#93476a}
+.cal-status.confirmed{background:#eeeaff;color:#58489c}
+.cal-status.completed{background:#e8f7f1;color:#287a5b}
+.cal-status.cancelled{background:#f3f1f4;color:#8a828f}
+@media(max-width:700px){
+  .booking-calendar{padding:10px}
+  .booking-cal-grid{gap:3px}
+  .booking-cal-day{min-height:72px;padding:5px 3px;border-radius:8px}
+  .booking-cal-day.selected{padding:4px 2px}
+  .cal-event{font-size:9px;padding:2px}
+  .cal-day-number{font-size:11px}
+}
+@media(max-width:420px){
+  .booking-cal-day{min-height:62px}
+  .cal-event{font-size:8px}
+  .booking-cal-legend{gap:8px;font-size:10px}
+}
+
 /* 담임 소통 모달 */
 .backdrop{
   position:fixed;inset:0;background:#241b2b80;z-index:20;
@@ -214,6 +263,26 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
           <h3>신청 내역 및 상담 일지</h3>
           <button type="button" class="small-btn" id="refreshBookings">🔄 새로고침 (알림 켜기)</button>
         </div>
+        <section class="booking-calendar" aria-label="월간 상담 신청 달력">
+          <div class="booking-cal-head">
+            <div>
+              <div class="eyebrow">MONTHLY COUNSELING CALENDAR</div>
+              <div class="booking-cal-title" id="bookingCalMonth">상담 신청 달력</div>
+            </div>
+            <div class="booking-cal-nav">
+              <button type="button" id="bookingCalPrev" aria-label="이전 달">‹</button>
+              <button type="button" class="today-btn" id="bookingCalToday">오늘</button>
+              <button type="button" id="bookingCalNext" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div id="bookingCalendarGrid" class="booking-cal-grid"></div>
+          <div class="booking-cal-legend">
+            <span>신청</span><span class="confirmed">확정</span><span class="completed">완료</span><span class="cancelled">취소</span>
+          </div>
+          <div class="cal-day-detail" id="bookingCalDayDetail" aria-live="polite">
+            <h4>날짜를 선택하면 상담 신청 내역이 표시됩니다.</h4>
+          </div>
+        </section>
         <div class="filter-bar" id="statusFilters">
           <button type="button" class="filter-chip active" data-status="requested">신청</button>
           <button type="button" class="filter-chip" data-status="confirmed">확정</button>
@@ -327,6 +396,7 @@ const key=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const STATUS_MAP={requested:"신청",confirmed:"확정",completed:"완료",cancelled:"취소"};
 
 let session=null,cachedBookings=[],managedSlots=[],currentStatusFilter="requested",notifications=[];
+let bookingCalYear=new Date().getFullYear(),bookingCalMonth=new Date().getMonth(),selectedBookingCalDate=key(new Date());
 let activeHrBooking=null,activeHrLinkId=null,priorBookingIds=new Set(),priorNotificationIds=new Set();
 
 const nowInit=new Date();
@@ -345,8 +415,27 @@ document.querySelectorAll(".tab-btn").forEach(btn=>{
     btn.classList.add("active");
     $("#"+btn.dataset.tab).classList.add("active");
     if(btn.dataset.tab==="tabSlots")loadManagedSlots();
+    if(btn.dataset.tab==="tabBookings")renderBookingCalendar();
   };
 });
+
+
+$("#bookingCalPrev").onclick=()=>{
+  bookingCalMonth--;
+  if(bookingCalMonth<0){bookingCalMonth=11;bookingCalYear--;}
+  renderBookingCalendar();
+};
+$("#bookingCalNext").onclick=()=>{
+  bookingCalMonth++;
+  if(bookingCalMonth>11){bookingCalMonth=0;bookingCalYear++;}
+  renderBookingCalendar();
+};
+$("#bookingCalToday").onclick=()=>{
+  const today=new Date();
+  bookingCalYear=today.getFullYear();bookingCalMonth=today.getMonth();
+  selectedBookingCalDate=key(today);
+  renderBookingCalendar();
+};
 
 document.querySelectorAll("#statusFilters .filter-chip").forEach(chip=>{
   chip.onclick=()=>{
@@ -430,6 +519,7 @@ $("#loginForm").onsubmit=async e=>{
   $("#loginMessage").textContent="";
   session=data.session;
   updateAuthUI();
+  renderBookingCalendar();
   await loadBookings();
   await loadManagedSlots();
 };
@@ -615,9 +705,105 @@ async function loadBookings(){
   }
   cachedBookings=res.data||[];
   updateStatsAndNotify(cachedBookings);
+  renderBookingCalendar();
   renderBookingsList();
   renderRecentCompletedStudents();
   await loadNotifications();
+}
+
+
+function renderBookingCalendar(){
+  const grid=$("#bookingCalendarGrid");
+  if(!grid)return;
+  const first=new Date(bookingCalYear,bookingCalMonth,1);
+  const lastDay=new Date(bookingCalYear,bookingCalMonth+1,0).getDate();
+  const offset=first.getDay();
+  const monthKey=`${bookingCalYear}-${pad(bookingCalMonth+1)}`;
+  $("#bookingCalMonth").textContent=`${bookingCalYear}년 ${bookingCalMonth+1}월`;
+  grid.innerHTML="";
+  ["일","월","화","수","목","금","토"].forEach(w=>{
+    const el=document.createElement("div");el.className="booking-cal-weekday";el.textContent=w;grid.append(el);
+  });
+  for(let i=0;i<offset;i++){
+    const blank=document.createElement("div");blank.className="booking-cal-day empty";blank.setAttribute("aria-hidden","true");grid.append(blank);
+  }
+  const byDate={};
+  cachedBookings.forEach(b=>{
+    const date=b.counseling_slots?.slot_date;
+    if(date&&date.startsWith(monthKey)){(byDate[date] ||= []).push(b);}
+  });
+  const todayKey=key(new Date());
+  for(let day=1;day<=lastDay;day++){
+    const date=`${monthKey}-${pad(day)}`;
+    const items=(byDate[date]||[]).slice().sort((a,b)=>
+      (a.counseling_slots?.start_time||"").localeCompare(b.counseling_slots?.start_time||"")
+    );
+    const cell=document.createElement("button");
+    cell.type="button";
+    cell.className="booking-cal-day"+(date===selectedBookingCalDate?" selected":"")+(date===todayKey?" today":"");
+    cell.setAttribute("aria-label",`${date}, 상담 신청 ${items.length}건`);
+    const number=document.createElement("span");number.className="cal-day-number";number.textContent=String(day);cell.append(number);
+    items.slice(0,3).forEach(b=>{
+      const ev=document.createElement("span");
+      ev.className="cal-event "+(b.status||"requested");
+      const student=b.student_name||b.applicant_name||"이름 미기재";
+      const time=(b.counseling_slots?.start_time||"").slice(0,5);
+      ev.textContent=`${time} ${student}`;
+      ev.title=`${time} ${student} · ${b.topic||"상담 주제 미기재"} · ${STATUS_MAP[b.status]||b.status}`;
+      cell.append(ev);
+    });
+    if(items.length>3){
+      const more=document.createElement("span");more.className="cal-more";more.textContent=`+${items.length-3}건 더보기`;cell.append(more);
+    }
+    cell.onclick=()=>{
+      selectedBookingCalDate=date;
+      renderBookingCalendar();
+    };
+    grid.append(cell);
+  }
+  renderBookingCalendarDayDetail();
+}
+function renderBookingCalendarDayDetail(){
+  const box=$("#bookingCalDayDetail");
+  if(!box)return;
+  const date=selectedBookingCalDate;
+  const heading=document.createElement("h4");
+  heading.textContent=date?`${date.replaceAll("-",".")} 상담 신청 내역`:"상담 날짜 선택";
+  box.innerHTML="";box.append(heading);
+  if(!date){return;}
+  const items=cachedBookings.filter(b=>b.counseling_slots?.slot_date===date)
+    .sort((a,b)=>(a.counseling_slots?.start_time||"").localeCompare(b.counseling_slots?.start_time||""));
+  if(!items.length){
+    const empty=document.createElement("p");empty.className="hint";empty.textContent="선택한 날짜에 상담 신청 내역이 없습니다.";box.append(empty);return;
+  }
+  const count=document.createElement("p");count.className="hint";count.textContent=`총 ${items.length}건 · 취소 내역 포함`;box.append(count);
+  items.forEach(b=>{
+    const row=document.createElement("div");row.className="cal-day-booking";
+    const left=document.createElement("div");
+    const name=document.createElement("strong");name.textContent=b.student_name||b.applicant_name||"이름 미기재";
+    const meta=document.createElement("div");meta.className="cal-detail-meta";
+    const sl=b.counseling_slots||{};
+    meta.textContent=`${(sl.start_time||"").slice(0,5)}${sl.end_time?"~"+sl.end_time.slice(0,5):""} · ${b.grade||""} ${b.class_no?b.class_no+"반":""} ${b.student_no?b.student_no+"번":""} · ${b.topic||"주제 미기재"}`;
+    left.append(name,meta);
+    const status=document.createElement("span");status.className="cal-status "+(b.status||"");
+    status.textContent=STATUS_MAP[b.status]||b.status||"상태 미상";
+    row.append(left,status);
+    row.style.cursor="pointer";
+    row.title="해당 예약의 관리 내역으로 이동";
+    row.onclick=()=>{
+      setActiveTab("tabBookings");
+      currentStatusFilter=b.status||"requested";
+      $("#cancelledBulkTools").classList.toggle("hidden",currentStatusFilter!=="cancelled");
+      document.querySelectorAll("#statusFilters .filter-chip").forEach(c=>c.classList.toggle("active",c.dataset.status===currentStatusFilter));
+      renderBookingsList();
+      const target=cachedBookings.find(x=>x.id===b.id);
+      if(target){
+        const card=document.querySelector(`[data-booking-id="${CSS.escape(target.id)}"]`);
+        card?.scrollIntoView({behavior:"smooth",block:"center"});
+      }
+    };
+    box.append(row);
+  });
 }
 
 function updateStatsAndNotify(data){
