@@ -132,6 +132,12 @@ header p{margin:0;color:var(--muted);line-height:1.55;font-size:14.5px}
 .admin-btn.approve{background:var(--plum-soft);color:var(--plum)}
 .admin-btn.reject{background:#ffe8ef;color:#b82948}
 
+.teacher-invite-tools{margin:18px 0;padding:16px;border:1.5px solid #d7e2f5;border-radius:16px;background:linear-gradient(135deg,#f7faff,#fbf9ff)}
+.teacher-appreciation{margin:12px 0;padding:11px;border:1.5px solid #cbdaf7;border-radius:13px;background:linear-gradient(120deg,#f1f6ff,#f8f3ff)}
+.teacher-stamp{display:inline-block;margin-bottom:8px;padding:4px 9px;border-radius:999px;background:#e1ebff;color:#31568d;font-size:11px;font-weight:900;letter-spacing:.2px}
+.dream-actions button.teacher-liked{background:#294c83;color:white;border:1px solid #294c83}
+.dream-actions button.teacher-comment-btn{background:#e7efff;color:#294c83;border:1px solid #cbdaf7}
+.teacher-comment-tag{display:inline-block;margin-right:5px;padding:2px 6px;border-radius:5px;background:#e7efff;color:#294c83;font-size:10px;font-weight:900}
 /* 전시 카드 그리드 */
 .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-top:18px}
 .dream-card{
@@ -202,6 +208,10 @@ header p{color:#697386}
 </header>
 
 <section class="panel">
+  <div id="teacherInviteBanner" class="notice-banner hidden" style="background:linear-gradient(120deg,#eef5ff,#f4f0ff);border-color:#cbdaf7;color:#294c83">
+    <span>🎓 선생님 초대 링크로 입장하셨습니다. 꿈 카드에 특별 응원과 교사 전용 댓글을 남길 수 있어요.</span>
+    <span class="admin-badge" style="background:#e7efff;color:#294c83">초대 교사</span>
+  </div>
   <div id="submittedBanner" class="notice-banner hidden">
     <span>🎉 꿈 카드 전시 신청이 접수되었습니다! 교사 승인 후 아래 전시관에 공개되며, [나의 꿈 카드 보관함]에서 내 카드를 바로 확인할 수 있어요.</span>
     <button type="button" class="secondary" style="padding:6px 12px;font-size:12px" onclick="document.getElementById('submittedBanner').classList.add('hidden')">닫기</button>
@@ -306,6 +316,9 @@ let dreamGallery = [];
 let activeExhibition = null;
 let dreamCareerUpdates = [];
 let dreamCohorts = [];
+let teacherInviteToken = '';
+let teacherInviteValid = false;
+let teacherInviteUrl = '';
 
 const DREAM_GALLERY_KEY = 'dubu_dream_gallery_v4';
 const DREAM_USER_KEY = 'dubu_dream_user_v4';
@@ -380,6 +393,13 @@ async function initDreamCloud() {
     }
     cloudUser = user;
     dreamUserId = cloudUser.id;
+    teacherInviteToken = params.get('teacher_invite') || '';
+    if (teacherInviteToken) {
+      const { data: inviteOk, error: inviteError } = await supabaseClient.rpc('validate_dream_teacher_invite', { invite_token: teacherInviteToken });
+      teacherInviteValid = !inviteError && inviteOk === true;
+      if (teacherInviteValid) document.getElementById('teacherInviteBanner')?.classList.remove('hidden');
+      else setGalleryStatus('교사 초대 링크가 만료되었거나 유효하지 않습니다. 일반 전시관으로 표시합니다.', true);
+    }
     try { localStorage.setItem(DREAM_USER_KEY, dreamUserId); } catch (e) {}
     await loadCloudGallery();
     await loadActiveExhibition();
@@ -422,6 +442,10 @@ async function loadCloudGallery() {
     setGalleryStatus('갤러리 자료를 불러오지 못했습니다: ' + error.message, true);
     return;
   }
+  const { data: teacherLikesData, error: teacherLikesError } = await supabaseClient.from('dream_teacher_likes').select('card_id,user_id');
+  if (teacherLikesError) console.warn('교사 좋아요를 불러오지 못했습니다:', teacherLikesError.message);
+  const teacherLikesByCard = {};
+  (teacherLikesData || []).forEach(v => { (teacherLikesByCard[v.card_id] ||= []).push(v.user_id); });
   dreamGallery = (data || []).map(x => ({
     id: x.id,
     year: x.exhibition_year ?? x.entry_year,
@@ -433,12 +457,15 @@ async function loadCloudGallery() {
     image: x.image_data,
     owner: x.owner_id,
     likes: (x.dream_likes || []).map(v => v.user_id),
+    teacherLikes: teacherLikesByCard[x.id] || [],
     comments: (x.dream_comments || [])
       .filter(c => !c.is_hidden)
       .map(c => ({
         id: c.id,
         owner: c.user_id,
         author: c.nickname,
+        isTeacher: !!c.is_teacher,
+        authorRole: c.author_role || '',
         text: c.body,
         createdAt: new Date(c.created_at).getTime()
       })),
@@ -490,12 +517,14 @@ function renderDreamGallery() {
 
   root.innerHTML = rows.map(x => {
     const liked = (x.likes || []).includes(dreamUserId);
+    const teacherLiked = (x.teacherLikes || []).includes(dreamUserId);
     return `
     <article class="dream-card">
       <img src="${x.image}" alt="꿈 카드">
       <div class="dream-card-body">
         <strong>${escapeDreamText(x.job)}</strong>
         <div class="dream-meta">${x.year}년 전시${x.grade ? ` · ${x.grade}학년 ${x.classNumber || ''}반` : ''} · ${escapeDreamText(x.nickname)}</div>
+        ${teacherInviteValid ? `<div class="teacher-appreciation"><span class="teacher-stamp">✦ 초대 교사 전용 응원</span><div class="dream-actions"><button class="${teacherLiked ? 'teacher-liked' : ''}" onclick="toggleTeacherDreamLike('${x.id}')">${teacherLiked ? '★' : '☆'} 선생님 응원 (${x.teacherLikes?.length || 0})</button><button class="teacher-comment-btn" onclick="focusDreamComment('${x.id}')">✎ 선생님 댓글 남기기</button></div></div>` : ''}
         <div class="dream-actions">
           <button class="${liked ? 'liked' : ''}" onclick="toggleDreamLike('${x.id}')">${liked ? '♥' : '♡'} 좋아요 (${x.likes?.length || 0})</button>
           <button onclick="focusDreamComment('${x.id}')">💬 응원 (${x.comments?.length || 0})</button>
@@ -504,13 +533,13 @@ function renderDreamGallery() {
         <div class="comment-list">
           ${(x.comments || []).map(c => `
             <div class="comment-item">
-              <b>${escapeDreamText(c.author)}</b> ${escapeDreamText(c.text)}
+              ${c.isTeacher ? `<span class="teacher-comment-tag">✦ 선생님</span>` : ''}<b>${escapeDreamText(c.author)}</b> ${escapeDreamText(c.text)}
               <button onclick="reportDreamComment('${x.id}','${c.id}')">🚩</button>
               ${c.owner === dreamUserId ? `<button onclick="editDreamComment('${x.id}','${c.id}')">수정</button><button onclick="deleteDreamComment('${x.id}','${c.id}')">삭제</button>` : ''}
             </div>
           `).join('')}
           <div class="comment-row">
-            <input id="comment_${x.id}" maxlength="120" placeholder="응원 한마디 남기기" onkeydown="if(event.key==='Enter') addDreamComment('${x.id}')">
+            <input id="comment_${x.id}" maxlength="120" placeholder="${teacherInviteValid ? '초대 교사로서 따뜻한 응원 남기기' : '응원 한마디 남기기'}" onkeydown="if(event.key==='Enter') addDreamComment('${x.id}')">
             <button onclick="addDreamComment('${x.id}')">등록</button>
           </div>
         </div>
@@ -549,16 +578,30 @@ async function toggleDreamLike(id) {
   renderDreamGallery();
 }
 
+async function toggleTeacherDreamLike(cardId) {
+  if (!teacherInviteValid || !cloudReady()) return alert('유효한 교사 초대 링크로 접속해 주세요.');
+  const { error } = await supabaseClient.rpc('toggle_dream_teacher_like', { invite_token: teacherInviteToken, target_card_id: cardId });
+  if (error) return alert('교사 응원 처리에 실패했습니다: ' + error.message);
+  await loadCloudGallery();
+}
+
 function focusDreamComment(id) { document.getElementById('comment_' + id)?.focus(); }
 
 async function addDreamComment(id) {
   const input = document.getElementById('comment_' + id);
   const x = findDream(id);
   if (!input || !x || !input.value.trim()) return;
-  const nickname = (prompt('응원 댓글에 표시할 별명을 입력해 주세요.', '꿈꾸는 친구') || '꿈꾸는 친구').trim().slice(0, 15);
+  const nickname = teacherInviteValid ? '초대 교사' : (prompt('응원 댓글에 표시할 별명을 입력해 주세요.', '꿈꾸는 친구') || '꿈꾸는 친구').trim().slice(0, 15);
   const body = input.value.trim().slice(0, 120);
   if (cloudReady()) {
-    const { error } = await supabaseClient.from('dream_comments').insert({ card_id: id, user_id: dreamUserId, nickname, body });
+    let error;
+    if (teacherInviteValid) {
+      const result = await supabaseClient.rpc('add_dream_teacher_comment', { invite_token: teacherInviteToken, target_card_id: id, comment_body: body });
+      error = result.error;
+    } else {
+      const result = await supabaseClient.from('dream_comments').insert({ card_id: id, user_id: dreamUserId, nickname, body });
+      error = result.error;
+    }
     if (error) alert(error.message);
     else await loadCloudGallery();
     return;
@@ -711,6 +754,17 @@ async function renderTeacherPanel() {
       <span class="admin-badge">🙈 숨김 댓글 ${(comments || []).length}건</span>
     </div>
 
+    <section class="teacher-invite-tools">
+      <h4 style="margin:0 0 6px">🔗 담임·일반 교사 초대 링크 만들기</h4>
+      <p class="gallery-note">초대 링크를 받은 교사는 별도 학생 계정 없이 전시관에 입장해 ‘선생님 응원’과 교사 전용 댓글을 남길 수 있습니다. 링크는 30일간 유효합니다.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="admin-btn approve" onclick="createTeacherInviteLink()">🔗 교사 초대 링크 자동 생성</button>
+        <button type="button" class="admin-btn" onclick="copyTeacherInvitation()" id="copyTeacherInviteBtn" disabled>📨 초대글 + 링크 복사</button>
+      </div>
+      <textarea id="teacherInviteMessage" readonly rows="5" style="width:100%;margin-top:10px;padding:12px;border:1px solid #d7e2f5;border-radius:12px;background:#fff;font:inherit;line-height:1.6" placeholder="초대 링크를 생성하면 선생님 초대글이 여기에 표시됩니다."></textarea>
+      <p class="gallery-note">※ 초대 링크는 전달받은 사람이 교사로 참여할 수 있는 권한 링크입니다. 학교 구성원에게만 전달해 주세요.</p>
+    </section>
+
     <h4>⏳ 승인 대기 카드</h4>
     ${pending.map(x => `
       <div class="admin-card-item">
@@ -753,6 +807,36 @@ async function renderTeacherPanel() {
     </div>
     <p class="gallery-note">${(exs || []).map(e => `${escapeDreamText(e.title)} · ${new Date(e.starts_at).toLocaleString('ko-KR')} ~ ${new Date(e.ends_at).toLocaleString('ko-KR')} · 투표마감 ${new Date(e.vote_ends_at).toLocaleString('ko-KR')} ${e.is_active ? '(진행중)' : ''}`).join('<br>')}</p>
   `;
+}
+
+async function createTeacherInviteLink() {
+  if (!teacherClient) return alert('먼저 교사 관리 모드에 로그인해 주세요.');
+  const { data, error } = await teacherClient.rpc('create_dream_teacher_invite');
+  if (error) return alert('초대 링크 생성 실패: ' + error.message + '\nSQL 마이그레이션을 실행했는지 확인해 주세요.');
+  teacherInviteToken = String(data || '');
+  if (!teacherInviteToken) return alert('초대 토큰을 받지 못했습니다.');
+  const url = new URL(window.location.href); url.search = ''; url.hash = '';
+  url.searchParams.set('teacher_invite', teacherInviteToken);
+  teacherInviteUrl = url.toString();
+  const message = `🌷 서여 꿈 전시회에 선생님을 초대합니다!\n\n우리 학생들이 마음을 담아 만든 소중한 꿈 카드를 함께 감상해 주세요.\n초대 링크로 입장하시면 일반 방문자와 구별되는 ‘초대 교사’ 표시가 나타나며, 학생들의 꿈 카드에 특별 선생님 응원(★)과 교사 전용 댓글을 남기실 수 있습니다.\n\n🔗 꿈 전시관 입장하기\n${teacherInviteUrl}\n\n학생들의 꿈에 따뜻한 격려를 더해 주세요. 감사합니다!`;
+  const box = document.getElementById('teacherInviteMessage'); if (box) box.value = message;
+  const copyBtn = document.getElementById('copyTeacherInviteBtn'); if (copyBtn) copyBtn.disabled = false;
+  const copied = await copyTextToClipboard(teacherInviteUrl);
+  alert(copied ? '교사 초대 링크를 생성하고 링크를 복사했습니다. 아래 버튼으로 초대글 전체도 복사할 수 있습니다.' : '초대 링크가 생성되었습니다. 아래 초대글에서 링크를 복사해 주세요.');
+}
+
+async function copyTeacherInvitation() {
+  const message = document.getElementById('teacherInviteMessage')?.value || '';
+  if (!message) return alert('먼저 교사 초대 링크를 생성해 주세요.');
+  const ok = await copyTextToClipboard(message);
+  alert(ok ? '초대글과 링크를 모두 복사했습니다. 메신저나 이메일에 붙여넣어 전달하세요.' : '복사하지 못했습니다. 초대글을 선택해 직접 복사해 주세요.');
+}
+
+async function copyTextToClipboard(value) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(value); return true; } } catch (e) {}
+  const area = document.createElement('textarea'); area.value = value; area.style.position = 'fixed'; area.style.opacity = '0';
+  document.body.appendChild(area); area.select(); let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {} area.remove(); return ok;
 }
 
 async function moderateDreamCard(id, status) {
