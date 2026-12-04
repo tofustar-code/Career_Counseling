@@ -159,8 +159,12 @@ $("#messageTemplate").addEventListener("change",()=>{
 });
 
 $("#send").onclick=async()=>{
-  const btn=$("#send"),v=$("#message").value.trim();
+  const btn=$("#send");
+  let v=$("#message").value.trim();
   if(!v)return;
+  // 담임 교사가 보내는 모든 메시지는 '안녕하세요.'로 시작하도록 통일
+  if(!/^안녕하세요\s*[.!。]?/u.test(v)) v="안녕하세요.\n\n"+v;
+  $("#message").value=v;
   btn.disabled=true;$("#feedback").textContent="전송 중…";
   const {error}=await db.rpc("send_homeroom_message",{p_token:token,p_message:v});
   btn.disabled=false;

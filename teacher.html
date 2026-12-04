@@ -1129,6 +1129,7 @@ $("#issueHrLinkBtn").onclick=async()=>{
   const dateText=slot.slot_date?new Date(slot.slot_date+"T00:00:00").toLocaleDateString("ko-KR",{year:"numeric",month:"long",day:"numeric",weekday:"short"}):"일정 미정";
   const timeText=slot.start_time?String(slot.start_time).slice(0,5)+(slot.end_time?"~"+String(slot.end_time).slice(0,5):""):"시간 미정";
   const messengerText=[
+    "안녕하세요.",
     `${student}${identity?"("+identity+")":""} 학생의 진로상담 일정을 안내드립니다.`,
     `상담 일시: ${dateText} ${timeText}`,
     `상담 주제: ${b.topic||"미기재"}`,
