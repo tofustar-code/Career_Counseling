@@ -314,11 +314,11 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
         <form id="availabilityForm">
           <div class="form-grid">
             <label class="field">상담 날짜<input type="date" name="date" id="slotBaseDate" required></label>
-            <label class="field">상담 단위 시간<select name="duration"><option value="45" selected>45분</option><option value="30">30분</option><option value="50">50분</option></select></label>
+            <label class="field">기본 상담 단위 시간<select name="duration"><option value="45" selected>45분</option><option value="30">30분</option><option value="50">50분</option></select></label>
           </div>
           <label class="field">등록할 상담 시작 시간 (복수 선택 가능)
             <select name="times" id="slotStartTimes" multiple size="8" required style="min-height:190px">
-              <option value="08:40" selected>아침톡톡 08:40 (기본 선택)</option>
+              <option value="08:30" selected>아침톡톡 08:30 (30분 고정 · 기본 선택)</option>
               <option value="09:10">1교시 09:10</option>
               <option value="10:05">2교시 10:05</option>
               <option value="11:00">3교시 11:00</option>
@@ -332,7 +332,7 @@ footer{text-align:center;color:#9b929e;font-size:12px;padding:24px 16px calc(24p
             <select name="capacity"><option value="1">1명</option><option value="2">2명</option></select>
           </label>
           <button type="submit" class="primary">입력한 시간만 등록하기</button>
-          <p class="hint">아침톡톡(08:40)이 기본 선택되어 있습니다. Ctrl(Windows) 또는 Command(Mac)을 누른 채 클릭하면 여러 시간을 선택하거나 해제할 수 있습니다. 선택한 시작 시간마다 상담 슬롯을 만듭니다.</p>
+          <p class="hint">아침톡톡(08:30)은 상담 단위 시간이 30분으로 고정됩니다. 그 외 시간은 위에서 선택한 기본 상담 단위 시간(기본 45분)이 적용됩니다. Ctrl(Windows) 또는 Command(Mac)을 누른 채 클릭하면 여러 시간을 선택하거나 해제할 수 있습니다.</p>
           <p class="message" id="availabilityMessage"></p>
           <div class="dash-head" style="margin-top:16px"><h3>📊 엑셀 일괄 등록</h3></div>
           <p class="hint">엑셀 양식을 내려받아 날짜·시작 시간·종료 시간·정원을 입력한 뒤 업로드하세요.</p>
@@ -578,11 +578,14 @@ $("#availabilityForm").onsubmit=async e=>{
     if(!times.length)throw new Error("등록할 상담 시작 시간을 입력해 주세요.");
     const starts=times.map(timeToMinutes);
     if(new Set(starts).size!==starts.length)throw new Error("같은 시작 시간이 중복 입력되었습니다.");
-    if(starts.some(m=>m+duration>1440))throw new Error("상담 종료 시간이 다음 날로 넘어갑니다. 시작 시간을 조정해 주세요.");
-    const rows=starts.map(m=>({
-      slot_date:date,start_time:timeText(m),end_time:timeText(m+duration),
-      capacity,booked_count:0,is_open:true
-    }));
+    const rows=starts.map(m=>{
+      const slotDuration=(m===timeToMinutes("08:30"))?30:duration;
+      if(m+slotDuration>1440)throw new Error("상담 종료 시간이 다음 날로 넘어갑니다. 시작 시간을 조정해 주세요.");
+      return {
+        slot_date:date,start_time:timeText(m),end_time:timeText(m+slotDuration),
+        capacity,booked_count:0,is_open:true
+      };
+    });
     await saveSlotRows(rows,msg);
   }catch(err){msg.textContent=err.message||"일정 등록에 실패했습니다."}
 };
@@ -591,7 +594,7 @@ $("#availabilityForm").onsubmit=async e=>{
 $("#downloadSlotTemplate").onclick=()=>{
   if(!window.XLSX){alert("엑셀 라이브러리를 불러오지 못했습니다.");return}
   const sample=[
-    {"날짜":key(new Date()),"시작시간":"08:40","종료시간":"09:25","정원":1,"구분":"아침톡톡"},
+    {"날짜":key(new Date()),"시작시간":"08:30","종료시간":"09:00","정원":1,"구분":"아침톡톡(30분)"},
     {"날짜":key(new Date()),"시작시간":"09:10","종료시간":"09:55","정원":1,"구분":"1교시"},
     {"날짜":key(new Date()),"시작시간":"10:05","종료시간":"10:50","정원":1,"구분":"2교시"},
     {"날짜":key(new Date()),"시작시간":"11:00","종료시간":"11:45","정원":1,"구분":"3교시"},
@@ -603,7 +606,7 @@ $("#downloadSlotTemplate").onclick=()=>{
   const ws=XLSX.utils.json_to_sheet(sample);
   ws["!cols"]=[{wch:14},{wch:14},{wch:14},{wch:10},{wch:14}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"상담일정");
-  const guide=[["일괄 등록 안내"],["날짜","등록할 실제 날짜(YYYY-MM-DD)로 수정"],["시작시간","08:40 아침톡톡 / 09:10 1교시 / 10:05 2교시 / 11:00 3교시 / 12:35 4교시 / 13:30 5교시 / 14:25 6교시 / 15:20 7교시"],["종료시간","시작시간 + 선택한 상담 단위 시간에 맞게 수정"],["정원","시간별 예약 가능 인원"]];
+  const guide=[["일괄 등록 안내"],["날짜","등록할 실제 날짜(YYYY-MM-DD)로 수정"],["시작시간","08:30 아침톡톡(30분) / 09:10 1교시 / 10:05 2교시 / 11:00 3교시 / 12:35 4교시 / 13:30 5교시 / 14:25 6교시 / 15:20 7교시"],["종료시간","아침톡톡은 08:30~09:00(30분), 그 외 시간은 기본 상담 단위 시간에 맞게 입력"],["정원","시간별 예약 가능 인원"]];
   const guideWs=XLSX.utils.aoa_to_sheet(guide);
   XLSX.utils.book_append_sheet(wb,guideWs,"작성안내");
   XLSX.writeFile(wb,"두부쌤_상담일정_일괄등록양식.xlsx");
@@ -644,7 +647,8 @@ $("#slotExcelFile").addEventListener("change",async e=>{
     const rows=data.map((r,i)=>{
       const date=excelDateToISO(r["날짜"]??r["상담날짜"]??r["slot_date"]);
       const start=excelTimeToHHMM(r["시작시간"]??r["시작 시간"]??r["start_time"]);
-      const end=excelTimeToHHMM(r["종료시간"]??r["종료 시간"]??r["end_time"]);
+      const enteredEnd=excelTimeToHHMM(r["종료시간"]??r["종료 시간"]??r["end_time"]);
+      const end=start==="08:30"?"09:00":enteredEnd;
       const cap=Number(r["정원"]??r["시간당 정원"]??r["capacity"]??1);
       return {slot_date:date,start_time:start+":00",end_time:end+":00",capacity:cap,booked_count:0,is_open:true};
     });
