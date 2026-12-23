@@ -1,178 +1,40 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#fffafd">
-<title>담임 교사 소통 | 두부쌤 진로상담방</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-:root{--safe-b:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;overflow-x:hidden;width:100%}
-body{
-  background:#fffafd;color:#393344;
-  font-family:Pretendard,-apple-system,BlinkMacSystemFont,Arial,'Malgun Gothic',sans-serif;
-  line-height:1.6;word-break:keep-all;
-}
-.wrap{max-width:760px;margin:0 auto;padding:24px 16px calc(48px + var(--safe-b))}
-h1{font-size:clamp(21px,4.5vw,28px);margin:0 0 8px}
-h2{font-size:clamp(16px,3.5vw,19px);margin:0 0 12px}
-.card{
-  background:white;border:1px solid #eee8ef;border-radius:18px;
-  padding:20px;margin:14px 0;box-shadow:0 8px 24px #55405e0a;
-}
-.muted{color:#827b8c;font-size:13px}
-textarea,button{
-  font:inherit;padding:12px;border:1px solid #e8e1e9;
-  border-radius:12px;width:100%;margin:6px 0;
-}
-textarea{min-height:96px;resize:vertical;font-size:15px}
-button{
-  background:#c9759b;color:white;border:0;font-weight:800;
-  cursor:pointer;min-height:46px;font-size:15px;touch-action:manipulation;
-}
-button:disabled{opacity:.6;cursor:default}
-.msg{white-space:pre-wrap;word-break:break-word;border-bottom:1px solid #eee8ef;padding:12px 0;font-size:14px}
-.msg:last-child{border-bottom:0}
-.msg-head{font-size:12px;color:#827b8c;margin-bottom:4px;font-weight:700}
-.hidden{display:none}.err{color:#b8324f}
-.info-box{
-  background:#fff8fb;border:1px solid #f3e2eb;border-radius:12px;
-  padding:14px;white-space:pre-line;font-size:14px;line-height:1.7;
-}
-@media(max-width:600px){
-  .wrap{padding:16px 12px calc(36px + var(--safe-b))}
-  .card{padding:16px;border-radius:16px}
-  textarea{font-size:16px}
-}
-</style>
+<meta name="theme-color" content="#fff7fa">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>담임 선생님 소통 | 두부쌤 진로상담방</title>
+<link rel="icon" href="assets/dubu.png">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/config.js" defer></script>
+<script src="js/common.js" defer></script>
+<script src="js/homeroom.js" defer></script>
 </head>
 <body>
-<main class="wrap">
-  <h1>🌷 담임 교사 소통 페이지</h1>
-  <p class="muted">진로상담 담당 교사가 전달한 개별 보안 링크로 접속한 페이지입니다. 학생의 상담 일정 정보와 담임 의견을 안전하게 주고받습니다.</p>
-  <section id="status" class="card">링크 유효성을 확인하고 있습니다…</section>
-  <section id="student" class="card hidden">
-    <h2>📋 상담 일정 및 기본 정보</h2>
-    <div id="details" class="info-box"></div>
-    <p class="muted" style="margin-bottom:0">※ 학생 보호를 위해 세부 상담 일지는 공유되지 않습니다. 협조가 필요한 사항만 아래 메시지로 전달해 주세요.</p>
+<header class="top">
+  <span class="brand"><img src="assets/dubu.png" alt="" width="40" height="46">두부쌤 진로상담방</span>
+  <nav><button type="button" class="nav-link" id="bigText" aria-pressed="false">큰 글씨</button></nav>
+</header>
+<main class="wrap narrow">
+  <p class="card" id="state" role="status">링크를 확인하고 있습니다…</p>
+  <section class="card" id="info" hidden></section>
+  <section class="card" id="report" hidden>
+    <div class="row"><h2>진로진학보고서</h2><button type="button" class="btn ghost" id="print">인쇄 / PDF 저장</button></div>
+    <p class="hint">학생의 사적인 정보가 포함될 수 있습니다. 화면과 출력물이 다른 사람에게 보이지 않도록 해 주세요.</p>
+    <div id="reportBody"></div>
   </section>
-  <section id="thread" class="card hidden">
-    <h2>💬 상담 담당 교사와 소통</h2>
-    <div id="messages"></div>
-    <label for="messageTemplate" class="muted" style="display:block;font-weight:800;margin:14px 0 4px">메시지 예시 선택</label>
-    <select id="messageTemplate" aria-label="메시지 예시 선택" style="font:inherit;width:100%;padding:12px;border:1px solid #e8e1e9;border-radius:12px;background:#fff;margin:4px 0 8px">
-      <option value="">직접 입력하기</option>
-      <option value="planned">상담 예정 안내</option>
-      <option value="confirmed">상담 일정 확정 안내</option>
-      <option value="changed">상담 일정 변경 안내</option>
-      <option value="prep">상담 전 준비사항 안내</option>
-      <option value="cooperation">담임 교사 협조 요청</option>
-      <option value="followup">상담 후 확인 및 후속 안내</option>
-    </select>
-    <p class="muted" style="margin:0 0 6px">예시 문구를 선택한 뒤 학생 상황에 맞게 수정할 수 있습니다. 직접 입력을 선택하면 빈 창에서 작성합니다.</p>
-    <textarea id="message" rows="5" maxlength="4000" placeholder="담임 의견, 출결 협조 또는 학생 관련 참고 사항을 작성해 주세요."></textarea>
-    <button type="button" id="send">메시지 보내기</button>
-    <p id="feedback" class="muted"></p>
+  <section class="card" id="talk" hidden>
+    <h2>상담교사와 메시지</h2>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="chips" id="quick"></div>
+    <label class="field">메시지<textarea id="text" rows="4" maxlength="4000" placeholder="학생에 대해 알려 주실 내용이나 답변을 적어 주세요."></textarea></label>
+    <button type="button" class="btn primary" id="send">보내기</button>
   </section>
 </main>
-<script>
-const SUPABASE_URL="https://jffmkycmaxopgqxfunoh.supabase.co";
-const SUPABASE_ANON_KEY="sb_publishable_pk4tGgQc0S4Pu-LBZgW-kQ_HFXqdrAc";
-const db=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
-const token=new URLSearchParams(location.search).get("t");
-const $=s=>document.querySelector(s);
-const STATUS_MAP={requested:"신청 접수",confirmed:"일정 확정",completed:"상담 완료",cancelled:"신청 취소"};
-
-async function load(){
-  if(!token){$("#status").innerHTML='<b class="err">접근 링크가 올바르지 않습니다. 전달받으신 전체 주소를 다시 확인해 주세요.</b>';return}
-  if(!db){$("#status").innerHTML='<b class="err">네트워크 연결을 확인해 주세요.</b>';return}
-  const {data,error}=await db.rpc("get_homeroom_share",{p_token:token});
-  if(error||!data||!data.length){
-    $("#status").innerHTML='<b class="err">링크가 만료되었거나 폐기되었습니다. 진로상담 담당 교사에게 새 링크를 요청해 주세요.</b>';
-    return;
-  }
-  const x=data[0];
-  $("#status").innerHTML="";
-  const bTag=document.createElement("b");
-  bTag.textContent=`수신: ${x.teacher_label} `;
-  const sp=document.createElement("span");
-  sp.className="muted";
-  sp.textContent="(보안 연결됨)";
-  $("#status").append(bTag,sp);
-
-  const studentInfo=[x.grade,x.class_no?x.class_no+"반":"",x.student_no?x.student_no+"번":""].filter(Boolean).join(" ");
-  $("#details").textContent=[
-    `• 대상 학생: ${x.student_name||"미기재"} (${studentInfo||"학적 미기재"})`,
-    `• 상담 주제: ${x.topic}`,
-    `• 상담 일정: ${x.booking_date} ${String(x.booking_time).slice(0,5)}`,
-    `• 진행 상태: ${STATUS_MAP[x.status]||x.status}`
-  ].join("\n");
-  $("#student").classList.remove("hidden");
-  $("#thread").classList.remove("hidden");
-  await messages();
-}
-
-async function messages(){
-  const {data,error}=await db.rpc("list_homeroom_messages",{p_token:token});
-  if(error){$("#messages").textContent="메시지를 불러오지 못했습니다.";return}
-  $("#messages").innerHTML="";
-  if(!data||!data.length){
-    $("#messages").innerHTML='<p class="muted">아직 등록된 메시지가 없습니다. 아래 입력창을 통해 의견을 남겨 주세요.</p>';
-    return;
-  }
-  data.forEach(m=>{
-    const wrap=document.createElement("div");wrap.className="msg";
-    const head=document.createElement("div");head.className="msg-head";
-    head.textContent=`${m.sender_role==="homeroom"?"🌷 담임 교사":"🧑🏻‍🏫 진로상담 교사"} · ${new Date(m.created_at).toLocaleString("ko-KR")}`;
-    const body=document.createElement("div");body.textContent=m.message;
-    wrap.append(head,body);
-    $("#messages").append(wrap);
-  });
-}
-
-const MESSAGE_TEMPLATES={
-  planned:`학생과 진로상담을 진행할 예정입니다. 상담을 통해 학생의 진로 관심과 고민을 살펴보고자 합니다.
-
-담임 선생님께서 상담 전 참고하면 좋을 사항이나 학생에게 특별히 안내할 내용이 있다면 이 메시지 창으로 전달해 주세요. 감사합니다.`,
-  confirmed:`학생의 진로상담 일정이 확정되어 안내드립니다. 학생이 예약된 날짜와 시간에 상담에 참여할 수 있도록 안내 부탁드립니다.
-
-협조해 주셔서 감사합니다.`,
-  changed:`학생의 진로상담 일정이 변경되어 안내드립니다. 변경된 상담 일정을 학생에게 전달해 주시고, 수업 및 이동에 참고할 수 있도록 안내 부탁드립니다.
-
-감사합니다.`,
-  prep:`상담 전 학생이 최근 관심 있는 진로 분야나 궁금한 점을 간단히 생각해 올 수 있도록 안내 부탁드립니다. 별도의 준비물은 없으며, 편안하게 자신의 생각을 이야기하면 됩니다.
-
-감사합니다.`,
-  cooperation:`학생의 진로상담 진행과 관련하여 담임 선생님의 협조를 부탁드립니다. 상담 참여를 위한 시간 안내 및 이동에 협조해 주시면 감사하겠습니다.
-
-학생 지원에 참고할 사항이 있다면 이 소통 창으로 알려 주세요.`,
-  followup:`학생의 진로상담을 마쳤습니다. 학생이 상담에서 정리한 생각을 바탕으로 진로 탐색을 이어갈 수 있도록 관심과 격려 부탁드립니다.
-
-추가로 공유하거나 협의할 사항이 있으면 편하게 메시지 남겨 주세요. 감사합니다.`
-};
-$("#messageTemplate").addEventListener("change",()=>{
-  const key=$("#messageTemplate").value;
-  $("#message").value=key?MESSAGE_TEMPLATES[key]:"";
-  if(key)$("#message").focus();
-});
-
-$("#send").onclick=async()=>{
-  const btn=$("#send");
-  let v=$("#message").value.trim();
-  if(!v)return;
-  // 담임 교사가 보내는 모든 메시지는 '안녕하세요.'로 시작하도록 통일
-  if(!/^안녕하세요\s*[.!。]?/u.test(v)) v="안녕하세요.\n\n"+v;
-  $("#message").value=v;
-  btn.disabled=true;$("#feedback").textContent="전송 중…";
-  const {error}=await db.rpc("send_homeroom_message",{p_token:token,p_message:v});
-  btn.disabled=false;
-  $("#feedback").textContent=error?"전송에 실패했습니다. 링크 만료 여부를 확인해 주세요.":"메시지를 안전하게 전송했습니다.";
-  if(!error){$("#message").value="";await messages()}
-};
-
-load();
-</script>
+<footer>이 링크는 담임 선생님 전용입니다. 다른 사람에게 전달하지 말아 주세요.</footer>
 </body>
 </html>
