@@ -85,11 +85,13 @@
   // 열려 있는 상담 창은 다시 그리지 않아 작성 중인 글이 지워지지 않음
   function render() {
     $$("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-    ["home", "list", "talk", "history", "slots"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
+    ["home", "list", "students", "talk", "slots"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
     const waiting = D.bookings.filter(b => b.waiting).length;
     $("#talkCount").hidden = !waiting; $("#talkCount").textContent = waiting;
+    const late = people().filter(PEOPLE.late[1]).length;
+    $("#studentCount").hidden = !late; $("#studentCount").textContent = late;
     renderBell();
-    ({ home: renderHome, list: renderList, talk: renderTalk, history: renderHistory, slots: renderSlots })[tab]();
+    ({ home: renderHome, list: renderList, students: renderStudents, talk: renderTalk, slots: renderSlots })[tab]();
   }
   const FILTERS = {
     requested: ["새 신청", b => b.status === "requested"], confirmed: ["확정", b => b.status === "confirmed"],
@@ -173,20 +175,53 @@
   // 같은 이름과 입학연도(없으면 전화번호 뒷자리)를 한 학생으로 묶음
   const personKey = b => `${nameOf(b).replace(/\s/g, "")}|${b.entry_year || String(b.phone || "").slice(-4)}`;
   const historyOf = b => D.bookings.filter(x => x.status !== "cancelled" && personKey(x) === personKey(b));
-  function renderHistory() {
-    const q = $("#hq").value.trim(), groups = new Map();
-    D.bookings.filter(b => b.status !== "cancelled" && nameOf(b).includes(q)).forEach(b => groups.set(personKey(b), [...(groups.get(personKey(b)) || []), b]));
-    const xs = [...groups.values()].sort((a, b) => b.at(-1).at.localeCompare(a.at(-1).at)).slice(0, 100);
-    $("#historyList").replaceChildren(...(xs.length ? xs.map(g => {
-      const b = g.at(-1);
-      return h("details", {}, h("summary", {}, `${nameOf(b)} ${A.identity(b)} · 상담 ${g.length}회, 최근 ${A.fmtDate(b.slot.slot_date, true)}`),
-        [...g].reverse().map(x => h("div", { class: "box" }, h("div", { class: "row" }, h("b", {}, `${A.fmtDate(x.slot.slot_date, true)} · ${x.topic || ""}`),
-          h("span", {}, noShow(x), " ", h("button", { type: "button", class: "btn ghost small", onclick: () => openDetail(x.id) }, "열기"))),
-          x.note.note && h("p", { class: "quote" }, x.note.note), x.note.follow_up && h("p", {}, `후속 조치: ${x.note.follow_up}`))));
-    }) : [empty("상담 이력이 없습니다.")]));
+  // ---------- 학생 관리 ----------
+  function people() {
+    const groups = new Map(), now = new Date();
+    D.bookings.forEach(b => { const k = personKey(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); });
+    return [...groups].map(([key, list]) => {
+      const last = list.at(-1), active = list.filter(b => ["requested", "confirmed"].includes(b.status));
+      return {
+        key, list, last, name: nameOf(last), who: A.identity(last) || last.applicant_type || "",
+        next: active.filter(b => A.slotStart(b.slot) >= now), late: active.filter(b => A.slotStart(b.slot) < now),
+        done: list.filter(b => b.status === "completed").length, cancelled: list.filter(b => b.status === "cancelled").length
+      };
+    }).sort((a, b) => (!a.last.grade - !b.last.grade) || a.who.localeCompare(b.who, "ko", { numeric: true }) || a.name.localeCompare(b.name, "ko"));
   }
-  $("#hq").addEventListener("input", renderHistory);
-
+  const PEOPLE = {
+    all: ["전체", () => true], late: ["방문 확인 필요", p => p.late.length > 0], next: ["상담 예정", p => p.next.length > 0],
+    done: ["상담 완료", p => p.done > 0], cancelled: ["취소 있음", p => p.cancelled > 0]
+  };
+  let who = "all";
+  const opened = new Set(); // 화면을 다시 그려도 펼쳐 둔 학생은 그대로 둠
+  function renderStudents() {
+    const q = $("#sq").value.replace(/[\s-]/g, "").toLowerCase(), sel = $("#sGrade"), all = people();
+    const grades = [...new Set(all.map(p => p.last.grade).filter(Boolean))].sort(), was = sel.value;
+    sel.replaceChildren(h("option", { value: "" }, "모든 학년"), ...grades.map(g => h("option", { value: g }, g)));
+    sel.value = grades.includes(was) ? was : "";
+    const base = all.filter(p => (!sel.value || p.last.grade === sel.value)
+      && (!q || [p.name, p.who, ...p.list.map(b => b.phone)].join("|").replace(/[\s-]/g, "").toLowerCase().includes(q)));
+    $("#studentFilters").replaceChildren(...Object.entries(PEOPLE).map(([k, [label, fn]]) => h("button", {
+      type: "button", class: "chip", "aria-pressed": String(k === who), onclick: () => { who = k; renderStudents(); }
+    }, `${label} ${base.filter(fn).length}`)));
+    const xs = base.filter(PEOPLE[who][1]);
+    $("#studentList").replaceChildren(...(xs.length ? xs.slice(0, 100).map(p => {
+      const phone = p.last.phone || "", next = p.next[0];
+      const node = h("details", { class: "person" },
+        h("summary", {}, h("b", {}, p.name), ` ${p.who} `, p.late.length > 0 && h("span", { class: "badge alert" }, "방문 확인 필요"),
+          h("small", {}, [next && `다음 상담 ${A.fmtDate(next.slot.slot_date)} ${A.hm(next.slot.start_time)}`, `완료 ${p.done}회`, p.cancelled && `취소 ${p.cancelled}회`].filter(Boolean).join(" · "))),
+        phone && h("p", {}, "전화번호 ", h("a", { href: `tel:${phone.replace(/[^\d+]/g, "")}` }, phone)),
+        [...p.list].reverse().map(b => h("div", { class: "box" },
+          h("div", { class: "row" }, h("b", {}, `${A.fmtDate(b.slot.slot_date, true)} ${A.hm(b.slot.start_time)} · ${b.topic || "주제 미기재"}`), marks(b)),
+          b.note.note && h("p", { class: "quote" }, b.note.note), b.note.follow_up && h("p", {}, `후속 조치: ${b.note.follow_up}`),
+          h("div", { class: "toolbar end" }, noShow(b), h("button", { type: "button", class: "btn ghost small", onclick: () => openDetail(b.id) }, "열기")))));
+      node.open = opened.has(p.key);
+      node.addEventListener("toggle", () => { node.open ? opened.add(p.key) : opened.delete(p.key); });
+      return node;
+    }) : [empty("해당하는 학생이 없습니다.")]), ...(xs.length > 100 ? [empty(`${xs.length}명 중 100명을 표시했습니다. 이름이나 학년으로 찾아보세요.`)] : []));
+  }
+  $("#sq").addEventListener("input", renderStudents);
+  $("#sGrade").addEventListener("change", renderStudents);
   // ---------- 알림 ----------
   function renderBell() {
     const n = D.notifs.filter(x => !x.read_at).length;

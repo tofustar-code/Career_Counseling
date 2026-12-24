@@ -41,8 +41,8 @@
     <div class="tabs" role="tablist" id="tabs">
       <button type="button" role="tab" data-tab="home">오늘</button>
       <button type="button" role="tab" data-tab="list">상담 목록</button>
+      <button type="button" role="tab" data-tab="students">학생 관리 <span class="count" id="studentCount" hidden></span></button>
       <button type="button" role="tab" data-tab="talk">담임 소통 <span class="count" id="talkCount" hidden></span></button>
-      <button type="button" role="tab" data-tab="history">학생별 이력</button>
       <button type="button" role="tab" data-tab="slots">상담 시간 관리</button>
     </div>
     <p class="error" id="loadError" role="alert"></p>
@@ -76,10 +76,15 @@
       <div id="talkList"></div>
     </section>
 
-    <section id="tab-history" class="card" hidden>
-      <h2>학생별 상담 이력</h2>
-      <input class="search" id="hq" type="search" placeholder="학생 이름 검색" aria-label="학생 이름 검색">
-      <div id="historyList"></div>
+    <section id="tab-students" class="card" hidden>
+      <h2>학생 관리</h2>
+      <p class="hint">학생을 누르면 신청과 상담 이력이 모두 나옵니다. 오지 않은 학생은 ‘미방문’을 눌러 취소로 옮기세요.</p>
+      <div class="toolbar">
+        <input class="search" id="sq" type="search" placeholder="이름, 반, 전화번호 검색" aria-label="학생 검색">
+        <select class="search grade" id="sGrade" aria-label="학년"></select>
+      </div>
+      <div class="chips toolbar" id="studentFilters"></div>
+      <div id="studentList"></div>
     </section>
 
     <section id="tab-slots" hidden>
