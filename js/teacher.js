@@ -104,10 +104,16 @@
     return h("span", { class: "marks" }, b.waiting && h("span", { class: "badge alert" }, "담임 답변 대기"),
       b.needNote && h("span", { class: "badge alert" }, "기록 필요"), b.needReport && h("span", { class: "badge" }, "보고서 필요"), A.statusBadge(b.status));
   }
+  // 상담 시간이 지났는데 학생이 오지 않은 경우 : 한 번에 취소로 옮김
+  const noShow = b => ["requested", "confirmed"].includes(b.status) && A.slotStart(b.slot) < new Date() && h("button", {
+    type: "button", class: "btn danger small", "aria-label": `${nameOf(b)} 미방문 처리`, onclick: () => {
+      if (mayLeave() && confirm(`${nameOf(b)} ${A.fmtDate(b.slot.slot_date)} ${A.slotRange(b.slot)}\n학생이 방문하지 않아 취소로 옮길까요?`)) changeStatus(b, "cancelled", "미방문으로 취소했습니다.");
+    }
+  }, "미방문");
   const line = (b, extra) => h("div", { class: "item" }, extra,
     h("button", { type: "button", class: "main", onclick: () => openDetail(b.id) },
       h("b", {}, nameOf(b)), ` ${A.identity(b)}`,
-      h("small", {}, `${A.fmtDate(b.slot.slot_date)} ${A.slotRange(b.slot)} · ${b.topic || "주제 미기재"}`)), marks(b));
+      h("small", {}, `${A.fmtDate(b.slot.slot_date)} ${A.slotRange(b.slot)} · ${b.topic || "주제 미기재"}`)), marks(b), noShow(b));
   const empty = t => h("p", { class: "empty" }, t);
 
   function renderHome() {
@@ -175,7 +181,7 @@
       const b = g.at(-1);
       return h("details", {}, h("summary", {}, `${nameOf(b)} ${A.identity(b)} · 상담 ${g.length}회, 최근 ${A.fmtDate(b.slot.slot_date, true)}`),
         [...g].reverse().map(x => h("div", { class: "box" }, h("div", { class: "row" }, h("b", {}, `${A.fmtDate(x.slot.slot_date, true)} · ${x.topic || ""}`),
-          h("button", { type: "button", class: "btn ghost small", onclick: () => openDetail(x.id) }, "열기")),
+          h("span", {}, noShow(x), " ", h("button", { type: "button", class: "btn ghost small", onclick: () => openDetail(x.id) }, "열기"))),
           x.note.note && h("p", { class: "quote" }, x.note.note), x.note.follow_up && h("p", {}, `후속 조치: ${x.note.follow_up}`))));
     }) : [empty("상담 이력이 없습니다.")]));
   }
@@ -342,7 +348,7 @@
           quiet("사전 관심", b.pre_answers?.main), quiet("꼭 하고 싶은 질문", b.pre_answers?.question), quiet("신청 내용", b.message),
           ["requested", "confirmed"].includes(b.status) && h("div", { class: "toolbar" },
             b.status === "requested" && h("button", { type: "button", class: "btn primary small", onclick: () => { if (mayLeave()) changeStatus(b, "confirmed", "일정을 확정했습니다."); } }, "일정 확정"),
-            h("button", { type: "button", class: "btn danger small", onclick: () => { if (mayLeave() && confirm("이 신청을 취소할까요? 비는 시간은 다시 신청할 수 있게 됩니다.")) changeStatus(b, "cancelled", "신청을 취소했습니다."); } }, "신청 취소"))),
+            noShow(b) || h("button", { type: "button", class: "btn danger small", onclick: () => { if (mayLeave() && confirm("이 신청을 취소할까요? 비는 시간은 다시 신청할 수 있게 됩니다.")) changeStatus(b, "cancelled", "신청을 취소했습니다."); } }, "신청 취소"))),
         b.status !== "cancelled" && h("section", { id: "dNote" }, h("div", { class: "row" }, h("h2", {}, "상담 기록"),
           h("button", { type: "button", class: "btn ghost small", onclick: () => { note.value = note.value.trim() ? `${note.value.trim()}\n\n${window.Report.NOTE_TEMPLATE}` : window.Report.NOTE_TEMPLATE; dirty = true; note.focus(); } }, "기록 틀 넣기")),
           h("label", { class: "field" }, "상담 내용", note), h("label", { class: "field" }, "후속 조치", follow),
