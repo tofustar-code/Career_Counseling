@@ -2,9 +2,22 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="0;url=teacher.html">
-<title>상담 관리로 이동</title>
+<meta name="referrer" content="no-referrer">
+<title>상담 관리 | 두부쌤 진로 플랫폼</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;font:18px/1.7 "Malgun Gothic",sans-serif;color:#2f2a38;background:#fff8f3;word-break:keep-all}main{padding:24px}a{display:inline-block;margin-top:12px;padding:12px 24px;border-radius:10px;background:#8a3350;color:#fff;font-weight:700;text-decoration:none}</style>
 </head>
-<body><p>상담 관리 화면이 하나로 합쳐졌습니다. <a href="teacher.html">상담 관리 열기</a></p></body>
+<body>
+<main>
+<p>두부쌤 진로 플랫폼으로 주소를 옮겼습니다.<br>잠시 뒤 새 주소로 이동합니다.</p>
+<a id="go" href="https://tofustar-code.github.io/happy-journey/counsel/booking/teacher.html">상담 관리 열기</a>
+</main>
+<script>
+// 예약 확인이나 담임 소통 링크에 붙은 값도 그대로 넘깁니다.
+const go = document.getElementById("go");
+go.href += location.search + location.hash;
+location.replace(go.href);
+</script>
+</body>
 </html>
